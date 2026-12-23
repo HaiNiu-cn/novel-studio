@@ -1,0 +1,9 @@
+import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module";
+import { ModelsModule } from "../models/models.module";
+import { PrismaModule } from "../prisma/prisma.module";
+import { AiTasksController } from "./ai-tasks.controller";
+import { AiTasksService } from "./ai-tasks.service";
+
+@Module({ imports: [AuthModule, ModelsModule, PrismaModule], controllers: [AiTasksController], providers: [AiTasksService] })
+export class AiTasksModule {}

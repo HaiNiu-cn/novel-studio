@@ -7,26 +7,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum ProjectStatus {
-  ACTIVE
-  ARCHIVED
-  DELETED
-}
-
-enum ChapterStatus {
-  DRAFT
-  IN_PROGRESS
-  COMPLETED
-}
+enum ProjectStatus { ACTIVE ARCHIVED DELETED }
+enum ChapterStatus { DRAFT IN_PROGRESS COMPLETED }
+enum AITaskStatus { PENDING QUEUED RUNNING COMPLETED FAILED CANCELLED }
+enum AITaskType { CONTINUE EXPAND REWRITE POLISH OUTLINE CHARACTER WORLD_BUILD }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String        @id @default(cuid())
+  email        String        @unique
   passwordHash String
   displayName  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
   projects     Project[]
+  modelConfigs ModelConfig[]
+  aiTasks      AITask[]
 }
 
 model Project {
@@ -40,7 +35,7 @@ model Project {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   chapters    Chapter[]
-
+  aiTasks     AITask[]
   @@index([ownerId, updatedAt])
   @@index([ownerId, status, updatedAt])
 }
@@ -58,7 +53,6 @@ model Chapter {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   versions    ChapterVersion[]
-
   @@index([projectId, sortOrder])
 }
 
@@ -71,7 +65,43 @@ model ChapterVersion {
   content   String   @db.Text
   wordCount Int      @default(0)
   createdAt DateTime @default(now())
-
   @@unique([chapterId, version])
   @@index([chapterId, createdAt])
+}
+
+model ModelConfig {
+  id              String   @id @default(cuid())
+  ownerId         String
+  owner           User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name            String
+  provider        String   @default("openai-compatible")
+  baseUrl         String
+  model           String
+  encryptedApiKey String   @db.Text
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  aiTasks         AITask[]
+  @@index([ownerId, updatedAt])
+}
+
+model AITask {
+  id          String       @id @default(cuid())
+  ownerId     String
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  modelConfigId String?
+  modelConfig ModelConfig? @relation(fields: [modelConfigId], references: [id], onDelete: SetNull)
+  type        AITaskType
+  status      AITaskStatus @default(PENDING)
+  input       Json
+  output      Json?
+  error       String?      @db.Text
+  createdAt   DateTime     @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  updatedAt   DateTime     @updatedAt
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
 }

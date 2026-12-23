@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  node:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,7 +25,30 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Generate Prisma Client
         run: pnpm --filter @novel-studio/api db:generate
+      - name: Validate Prisma schema
+        run: pnpm --filter @novel-studio/api exec prisma validate --schema ../../database/schema.prisma
+        env:
+          DATABASE_URL: postgresql://novel:novel@localhost:5432/novel_studio
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+
+  python-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/ai-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker
+        run: pip install -e ".[dev]"
+      - name: Run worker tests
+        run: pytest
+      - name: Lint worker
+        run: ruff check src tests

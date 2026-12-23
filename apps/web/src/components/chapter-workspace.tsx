@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AiWritingTools } from "./ai-writing-tools";
 
 type Chapter = { id: string; title: string; content: string; sortOrder: number; status: string; version: number; wordCount: number };
 type Project = { id: string; title: string; genre: string | null; chapters: Chapter[] };
@@ -96,6 +97,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="editor-actions"><span className="quiet">保存时会自动生成上一版本快照</span><button className="primary-button compact" disabled={busy}>{busy ? "保存中…" : "保存章节"}</button></div>
         </form> : <div className="empty-state"><strong>开始写作</strong><p>创建第一章，或从左侧选择已有章节。</p><button className="small-button" onClick={createChapter}>新建章节</button></div>}
+        {selected && <AiWritingTools projectId={projectId} context={content} />}
         {selected && <section className="version-panel"><h3>历史版本</h3>{versions.length ? versions.map((v) => <div className="version-row" key={v.id}><span>v{v.version} · {v.title}</span><small>{new Date(v.createdAt).toLocaleString("zh-CN")}</small></div>) : <p className="quiet">保存修改后会在这里记录旧版本。</p>}</section>}
       </main>
     </div>
