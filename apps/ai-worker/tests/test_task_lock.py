@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 from novel_worker import main
 
@@ -43,3 +44,45 @@ def test_release_task_lock_uses_compare_and_delete_script(monkeypatch):
         f"{main.TASK_LOCK_PREFIX}:task-1",
         "token-1",
     )
+
+
+def task_payload():
+    return json.dumps({
+        "taskId": "task-1",
+        "type": "CONTINUE",
+        "prompt": "continue",
+        "context": "",
+        "model": {"baseUrl": "https://model.example/v1", "model": "test-model", "apiKey": "test-key"},
+    })
+
+
+def test_busy_task_lock_leaves_message_pending(monkeypatch):
+    fake = FakeRedis()
+    async def busy_set(key, value, **kwargs):
+        return None
+    fake.set = busy_set
+    monkeypatch.setattr(main, "redis", fake)
+
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
+
+    assert should_ack is False
+    assert fake.eval_call is None
+
+
+def test_terminal_task_is_not_generated_again(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+
+    async def terminal_report(*args, **kwargs):
+        return {"status": "COMPLETED"}
+
+    async def unexpected_generate(_payload):
+        raise AssertionError("terminal task must not call provider again")
+
+    monkeypatch.setattr(main, "report", terminal_report)
+    monkeypatch.setattr(main, "generate", unexpected_generate)
+
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
+
+    assert should_ack is True
+    assert fake.eval_call is not None
