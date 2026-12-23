@@ -57,7 +57,7 @@ async def report(task_id: str, status: str, output=None, error=None) -> dict:
 
 
 async def fetch_task_payload(task_id: str) -> TaskPayload:
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         response = await client.get(
             f"{internal_api_url()}/api/internal/ai-tasks/{task_id}/payload",
             headers=worker_headers(),
@@ -96,13 +96,31 @@ async def process_message(message_id: str, fields: dict) -> bool:
         return False
 
     try:
-        state = await report(message.taskId, "RUNNING")
+        try:
+            state = await report(message.taskId, "RUNNING")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {404, 410}:
+                logger.info("AI task %s no longer exists; acknowledging stale queue entry", message.taskId)
+                return True
+            raise
         if state.get("status") in {"COMPLETED", "FAILED", "CANCELLED"}:
             return True
 
         # Retrieve manuscript context and provider credentials only after the
         # worker has authenticated to the API. Neither is stored in Redis.
-        payload = await fetch_task_payload(message.taskId)
+        try:
+            payload = await fetch_task_payload(message.taskId)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {404, 410}:
+                logger.warning("AI task %s has no executable payload/model configuration", message.taskId)
+                await report(message.taskId, "FAILED", error="Task payload or model configuration is unavailable")
+                return True
+            raise
+        except (ValidationError, ValueError) as exc:
+            logger.error("AI task %s returned an invalid payload (%s)", message.taskId, type(exc).__name__)
+            await report(message.taskId, "FAILED", error="Task payload is invalid")
+            return True
+
         try:
             result = await generate(payload)
         except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
