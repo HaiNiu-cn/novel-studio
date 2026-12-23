@@ -25,15 +25,34 @@ export class AiTasksService implements OnModuleDestroy {
       select: { id: true, type: true, status: true, createdAt: true },
     });
     try {
-      await this.redis.xadd("novel-studio:ai-tasks", "*", "payload", JSON.stringify({
-        taskId: task.id, type: input.type, prompt: input.prompt, context: input.context ?? "",
-        model: { baseUrl: model.baseUrl, model: model.model, apiKey: model.apiKey },
-      }));
+      // Queue messages contain only an opaque task ID. Provider credentials and
+      // manuscript context are fetched over the authenticated internal API.
+      await this.redis.xadd("novel-studio:ai-tasks", "*", "payload", JSON.stringify({ taskId: task.id }));
     } catch {
       await this.prisma.aITask.update({ where: { id: task.id }, data: { status: "FAILED", error: "任务队列暂不可用", completedAt: new Date() } });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
     return task;
+  }
+
+  async getWorkerPayload(id: string) {
+    const task = await this.prisma.aITask.findFirst({
+      where: { id, status: { in: ["QUEUED", "RUNNING"] } },
+      select: { id: true, ownerId: true, modelConfigId: true, type: true, input: true },
+    });
+    if (!task || !task.modelConfigId) throw new NotFoundException("AI 任务不存在或已不可执行");
+    const input = task.input as { prompt?: unknown; context?: unknown };
+    if (typeof input.prompt !== "string" || !input.prompt.trim()) {
+      throw new NotFoundException("AI 任务输入不存在");
+    }
+    const model = await this.models.getForTask(task.ownerId, task.modelConfigId);
+    return {
+      taskId: task.id,
+      type: task.type,
+      prompt: input.prompt,
+      context: typeof input.context === "string" ? input.context : "",
+      model: { baseUrl: model.baseUrl, model: model.model, apiKey: model.apiKey },
+    };
   }
 
   list(ownerId: string) {
@@ -58,8 +77,6 @@ export class AiTasksService implements OnModuleDestroy {
     });
     const task = await this.prisma.aITask.findUnique({ where: { id } });
     if (!task) throw new NotFoundException("AI 任务不存在");
-    // Terminal states are immutable: stale/reclaimed queue messages cannot
-    // move a completed or failed task backwards or overwrite its result.
     return { status: task.status, transitionApplied: result.count === 1 };
   }
 }
