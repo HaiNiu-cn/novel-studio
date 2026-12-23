@@ -1,14 +1,18 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 
 @Injectable()
-export class AiTasksService {
+export class AiTasksService implements OnModuleDestroy {
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
 
   constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
+
+  async onModuleDestroy() {
+    await this.redis.quit();
+  }
 
   async create(ownerId: string, input: CreateAiTaskDto) {
     if (input.projectId) {
@@ -43,11 +47,19 @@ export class AiTasksService {
   }
 
   async workerUpdate(id: string, status: "RUNNING" | "COMPLETED" | "FAILED", output?: unknown, error?: string) {
-    const task = await this.prisma.aITask.findUnique({ where: { id }, select: { id: true } });
-    if (!task) throw new NotFoundException("AI 任务不存在");
-    return this.prisma.aITask.update({
-      where: { id },
-      data: { status, ...(status === "RUNNING" ? { startedAt: new Date() } : { completedAt: new Date() }), ...(output !== undefined ? { output: output as object } : {}), ...(error ? { error: error.slice(0, 2000) } : {}) },
+    const result = await this.prisma.aITask.updateMany({
+      where: { id, status: { in: ["QUEUED", "RUNNING"] } },
+      data: {
+        status,
+        ...(status === "RUNNING" ? { startedAt: new Date() } : { completedAt: new Date() }),
+        ...(output !== undefined ? { output: output as object } : {}),
+        ...(error ? { error: error.slice(0, 2000) } : {}),
+      },
     });
+    const task = await this.prisma.aITask.findUnique({ where: { id } });
+    if (!task) throw new NotFoundException("AI 任务不存在");
+    // Terminal states are immutable: stale/reclaimed queue messages cannot
+    // move a completed or failed task backwards or overwrite its result.
+    return { ...task, transitionApplied: result.count === 1 };
   }
-}
+}}
