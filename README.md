@@ -14,23 +14,6 @@ A commercial AI novel-writing workspace with a stateful agent engine, cloud mode
 
 See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md).
 
-## Repository layout
-
-```text
-apps/web          Next.js web workspace
-apps/api          NestJS REST API
-apps/ai-worker    Python AI worker and workflow runtime
-apps/local-bridge Python local model bridge
-packages/         Shared TypeScript packages
-agents/           Agent definitions and orchestration
-workflows/        Stateful workflow specifications
-prompts/          Versioned prompt templates
-database/         Prisma schema and database migrations
-infra/            Local and deployment infrastructure
-docs/             Product and engineering documentation
-tests/            Cross-service and end-to-end tests
-```
-
 ## Local development
 
 Requirements: Node.js 20+, pnpm 10+, and Docker Compose.
@@ -45,15 +28,19 @@ Requirements: Node.js 20+, pnpm 10+, and Docker Compose.
 
 The web app is served at http://localhost:3000. The API health endpoint is http://localhost:4000/api/health.
 
-For a first-time setup, `db:push` is convenient for local development. Production schema changes must use reviewed, committed migrations; do not use `db:push` as a production deployment mechanism.
+## API slice
+
+The API currently includes email/password registration and login, short-lived JWT access tokens, and authenticated project CRUD. See [docs/api-conventions.md](docs/api-conventions.md) for routes and request shapes.
+
+Before a public production launch, implement refresh-token rotation, account recovery, email verification, rate limiting, and operational monitoring. See [docs/security.md](docs/security.md).
 
 ## Development status
 
-The platform foundation is under active development. The first milestone establishes the web shell, API health endpoint, and initial relational schema. Authentication, project CRUD, chapter editing, AI tasks, and the local bridge will be implemented in subsequent vertical slices.
+The platform foundation and first account/project API slice are under active development. Chapter editing, AI tasks, model configuration, and the local bridge are follow-up milestones.
 
 ## Security
 
-Never commit `.env` files, API keys, model credentials, access tokens, private keys, or user manuscripts. Use `.env.example` for variable names and non-secret placeholders only. Review [docs/security.md](docs/security.md) before implementing the local bridge or file synchronization.
+Never commit `.env` files, API keys, model credentials, access tokens, private keys, or user manuscripts. Use `.env.example` for variable names and non-secret placeholders only.
 
 ## License
 
