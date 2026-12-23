@@ -11,8 +11,10 @@
 
 ## Authentication and authorization
 
-- Passwords are hashed with bcrypt; never store or log plaintext passwords.
-- Access tokens are short-lived JWTs. Refresh-token rotation, account recovery, email verification, and rate limiting remain required before public production launch.
+- Passwords are hashed with bcrypt; registration and login reject passwords whose UTF-8 representation exceeds bcrypt's 72-byte input limit.
+- Access tokens are short-lived JWTs with a per-user token version. The authenticated API checks this version against the database, and `POST /api/auth/logout` increments it to revoke all outstanding access tokens for that account.
+- Tokens issued before token-version support are treated as version 0 during their remaining 15-minute lifetime; the first logout increments the version and invalidates them.
+- Refresh-token rotation, account recovery, and email verification remain required before public production launch.
 - Every project query is scoped by the authenticated user's ID. Never trust an owner ID supplied by the client.
 - Return not-found for both missing and non-owned project identifiers to avoid disclosing resource existence.
 
@@ -25,8 +27,7 @@
 
 ## Operational controls before public launch
 
-- Add login and registration rate limits and abuse monitoring.
-- Add refresh-token/session revocation and account recovery.
+- Add account recovery and email verification.
 - Add audit events for sensitive account, project, model, and bridge actions.
 - Validate upload type, size, ownership, and storage access policy.
 - Redact authorization headers, passwords, prompts, and manuscript content from logs.
