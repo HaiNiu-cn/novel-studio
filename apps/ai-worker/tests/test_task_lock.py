@@ -94,31 +94,53 @@ def test_terminal_task_is_not_generated_again(monkeypatch):
     assert fake.eval_call is not None
 
 
-def test_completion_callback_failure_is_not_misreported_as_provider_failure(monkeypatch):
+def test_persisted_result_is_reused_after_completion_callback_failure(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(main, "redis", fake)
     statuses = []
+    journal = {}
+    generation_calls = 0
+    fail_completion_once = True
 
-    async def report_with_failed_completion(_task_id, status, **kwargs):
+    async def report_with_result_journal(_task_id, status, output=None, **kwargs):
+        nonlocal fail_completion_once
         statuses.append(status)
-        if status == "COMPLETED":
+        if status == "RUNNING" and output is not None:
+            journal["output"] = output
+        if status == "COMPLETED" and fail_completion_once:
+            fail_completion_once = False
             raise httpx.ConnectError("API unavailable")
         return {"status": status}
 
     async def generated_result(_payload):
+        nonlocal generation_calls
+        generation_calls += 1
         return {"text": "generated"}
 
     async def fetch_payload(_task_id):
+        if "output" in journal:
+            return main.TaskPayload.model_validate({
+                "taskId": "task-1",
+                "type": "CONTINUE",
+                "existingOutput": journal["output"],
+            })
         return full_task_payload()
 
-    monkeypatch.setattr(main, "report", report_with_failed_completion)
+    monkeypatch.setattr(main, "report", report_with_result_journal)
     monkeypatch.setattr(main, "fetch_task_payload", fetch_payload)
     monkeypatch.setattr(main, "generate", generated_result)
 
     with pytest.raises(httpx.ConnectError):
         asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
 
-    assert statuses == ["RUNNING", "COMPLETED"]
+    assert journal["output"] == {"text": "generated"}
+    assert statuses == ["RUNNING", "RUNNING", "COMPLETED"]
+
+    # The retry reads the stored result and completes without another provider call.
+    should_ack = asyncio.run(main.process_message("message-2", {"payload": queue_message()}))
+    assert should_ack is True
+    assert generation_calls == 1
+    assert statuses == ["RUNNING", "RUNNING", "COMPLETED", "RUNNING", "COMPLETED"]
     assert fake.eval_call is not None
 
 
