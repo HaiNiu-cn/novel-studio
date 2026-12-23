@@ -14,7 +14,7 @@
 
 ### Writing workspace
 
-- Complete the Tiptap authoring experience, autosave, and chapter history/restore UI.
+- [x] Tiptap rich-text editor, debounced autosave, and chapter history/restore UI.
 - Improve project/outline navigation and authoring workflows.
 - Add robust import/export for Markdown, DOCX, and project archives.
 
