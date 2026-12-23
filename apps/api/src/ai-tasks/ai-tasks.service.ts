@@ -4,6 +4,16 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 
+const AI_TASK_STREAM = "novel-studio:ai-tasks";
+const MAX_QUEUED_TASKS = 10_000;
+const ENQUEUE_TASK_SCRIPT = `
+local currentLength = redis.call("XLEN", KEYS[1])
+if currentLength >= tonumber(ARGV[1]) then
+  return false
+end
+return redis.call("XADD", KEYS[1], "*", "payload", ARGV[2])
+`;
+
 @Injectable()
 export class AiTasksService implements OnModuleDestroy {
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
@@ -27,7 +37,14 @@ export class AiTasksService implements OnModuleDestroy {
     try {
       // Queue messages contain only an opaque task ID. Provider credentials and
       // manuscript context are fetched over the authenticated internal API.
-      await this.redis.xadd("novel-studio:ai-tasks", "*", "payload", JSON.stringify({ taskId: task.id }));
+      const queuedId = await this.redis.eval(
+        ENQUEUE_TASK_SCRIPT,
+        1,
+        AI_TASK_STREAM,
+        String(MAX_QUEUED_TASKS),
+        JSON.stringify({ taskId: task.id }),
+      );
+      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
     } catch {
       await this.prisma.aITask.update({ where: { id: task.id }, data: { status: "FAILED", error: "任务队列暂不可用", completedAt: new Date() } });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
