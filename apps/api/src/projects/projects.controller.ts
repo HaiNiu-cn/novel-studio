@@ -19,6 +19,11 @@ export class ProjectsController {
     return this.projects.create(request.user.sub, body);
   }
 
+  @Post(":projectId/duplicate")
+  duplicate(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string) {
+    return this.projects.duplicate(request.user.sub, projectId);
+  }
+
   @Get(":projectId/export")
   @Header("Content-Type", "text/markdown; charset=utf-8")
   @Header("Content-Disposition", 'attachment; filename="novel-studio-export.md"')
