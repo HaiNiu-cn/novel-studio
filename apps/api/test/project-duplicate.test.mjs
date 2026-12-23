@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const { ProjectsService } = require("../dist/projects/projects.service.js");
+
+function makeService({ rows = [{ id: "source-1" }], source } = {}) {
+  const calls = { lock: false, find: null, create: null };
+  const tx = {
+    $queryRaw: async () => { calls.lock = true; return rows; },
+    project: {
+      findFirst: async (args) => { calls.find = args; return source; },
+      create: async (args) => { calls.create = args; return { id: "copy-1", ...args.data, _count: { chapters: args.data.chapters.create.length } }; },
+    },
+  };
+  const prisma = { $transaction: (callback) => callback(tx) };
+  return { service: new ProjectsService(prisma), calls };
+}
+
+test("duplicates only an owned non-deleted source, preserving chapter content and order", async () => {
+  const source = {
+    title: "星海",
+    description: "故事简介",
+    genre: "科幻",
+    chapters: [
+      { title: "第一章", content: "<p>开场</p>", sortOrder: 1, wordCount: 2, status: "COMPLETED" },
+      { title: "第二章", content: "继续", sortOrder: 2, wordCount: 2, status: "DRAFT" },
+    ],
+  };
+  const { service, calls } = makeService({ source });
+  const result = await service.duplicate("owner-1", "source-1");
+  assert.equal(calls.lock, true);
+  assert.deepEqual(calls.find.where, { id: "source-1", ownerId: "owner-1", status: { not: "DELETED" } });
+  assert.equal(calls.create.data.ownerId, "owner-1");
+  assert.equal(calls.create.data.title, "星海（副本）");
+  assert.equal(calls.create.data.status, "ACTIVE");
+  assert.deepEqual(calls.create.data.chapters.create, source.chapters);
+  assert.equal(result.id, "copy-1");
+});
+
+test("does not query or copy a source that fails the owner/deletion lock", async () => {
+  const { service, calls } = makeService({ rows: [] });
+  await assert.rejects(() => service.duplicate("other-user", "source-1"), /作品不存在/);
+  assert.equal(calls.find, null);
+  assert.equal(calls.create, null);
+});
+
+test("rejects a source that disappears after the ownership lock query", async () => {
+  const { service, calls } = makeService({ source: null });
+  await assert.rejects(() => service.duplicate("owner-1", "source-1"), /作品不存在/);
+  assert.equal(calls.create, null);
+});
