@@ -5,8 +5,8 @@ import uuid
 from contextlib import asynccontextmanager
 
 import httpx
-from pydantic import ValidationError
 from fastapi import FastAPI
+from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
