@@ -1,0 +1,64 @@
+const PLACEHOLDER_PATTERN = /(?:replace[-_ ]?with|change[-_ ]?this|development[-_ ]only|example[-_ ]?secret)/i;
+
+function requireValue(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value || PLACEHOLDER_PATTERN.test(value)) {
+    throw new Error(`Invalid or missing production environment variable: ${name}`);
+  }
+  return value;
+}
+
+function validateUrl(name: string, value: string, protocols: string[]): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid production URL in environment variable: ${name}`);
+  }
+  if (!protocols.includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) {
+    throw new Error(`Unsupported production URL in environment variable: ${name}`);
+  }
+}
+
+export function validateProductionEnvironment(): void {
+  if (process.env.NODE_ENV !== "production") return;
+
+  const jwtSecret = requireValue("JWT_ACCESS_SECRET");
+  const workerSecret = requireValue("AI_WORKER_SHARED_SECRET");
+  if (Buffer.byteLength(jwtSecret, "utf8") < 32) {
+    throw new Error("JWT_ACCESS_SECRET must contain at least 32 bytes");
+  }
+  if (Buffer.byteLength(workerSecret, "utf8") < 32) {
+    throw new Error("AI_WORKER_SHARED_SECRET must contain at least 32 bytes");
+  }
+
+  const encodedKey = requireValue("MODEL_SECRET_ENCRYPTION_KEY");
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encodedKey)) {
+    throw new Error("MODEL_SECRET_ENCRYPTION_KEY must be valid base64");
+  }
+  const encryptionKey = Buffer.from(encodedKey, "base64");
+  if (encryptionKey.length !== 32 || encryptionKey.toString("base64") !== encodedKey) {
+    throw new Error("MODEL_SECRET_ENCRYPTION_KEY must decode to exactly 32 bytes");
+  }
+
+  const webOrigins = requireValue("WEB_ORIGIN").split(",").map((origin) => origin.trim());
+  if (webOrigins.some((origin) => {
+    try {
+      const parsed = new URL(origin);
+      return parsed.protocol !== "https:" || parsed.origin !== origin || parsed.username !== "" || parsed.password !== "";
+    } catch {
+      return true;
+    }
+  })) {
+    throw new Error("WEB_ORIGIN must contain comma-separated HTTPS origins without paths or wildcards");
+  }
+
+  validateUrl("DATABASE_URL", requireValue("DATABASE_URL"), ["postgres:", "postgresql:"]);
+  validateUrl("REDIS_URL", requireValue("REDIS_URL"), ["redis:", "rediss:"]);
+
+  const rawPort = process.env.API_PORT?.trim() || "4000";
+  const port = Number(rawPort);
+  if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("API_PORT must be an integer between 1 and 65535");
+  }
+}
