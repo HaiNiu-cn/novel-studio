@@ -11,7 +11,8 @@
     "db:push": "prisma db push --schema ../../database/schema.prisma",
     "db:migrate:dev": "prisma migrate dev --schema ../../database/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema ../../database/schema.prisma",
-    "db:migrate:status": "prisma migrate status --schema ../../database/schema.prisma"
+    "db:migrate:status": "prisma migrate status --schema ../../database/schema.prisma",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
