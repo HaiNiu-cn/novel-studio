@@ -1,0 +1,65 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+type ModelConfig = { id: string; name: string; provider: string; baseUrl: string; model: string; isDefault: boolean };
+
+export function ModelSettings() {
+  const router = useRouter();
+  const [models, setModels] = useState<ModelConfig[]>([]);
+  const [name, setName] = useState("默认模型");
+  const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
+  const [model, setModel] = useState("gpt-4o-mini");
+  const [apiKey, setApiKey] = useState("");
+  const [isDefault, setIsDefault] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  async function load() {
+    const response = await fetch("/api/models", { cache: "no-store" });
+    if (response.status === 401) { router.replace("/login"); return; }
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "模型配置加载失败");
+    setModels(data);
+  }
+  useEffect(() => { load().catch((e) => setError(e instanceof Error ? e.message : "加载失败")); }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setSuccess("");
+    try {
+      const response = await fetch("/api/models", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, provider: "openai-compatible", baseUrl, model, apiKey, isDefault }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "保存失败");
+      setApiKey(""); setSuccess("模型配置已安全保存，API Key 不会再次显示。"); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "保存失败"); }
+    finally { setBusy(false); }
+  }
+
+  return <main className="settings-shell">
+    <header className="editor-topbar"><Link href="/" className="brand"><span className="brand-mark">N</span> Novel Studio</Link><span className="breadcrumb">设置 / 模型连接</span><Link href="/" className="quiet">返回工作台</Link></header>
+    <section className="settings-content">
+      <div className="eyebrow">Model connections</div><h1>连接你的 AI 模型。</h1>
+      <p className="subtitle">支持 OpenAI 兼容接口。密钥会在服务端加密保存，不会发送给浏览器以外的第三方。</p>
+      <div className="settings-card"><h2>已配置模型</h2>
+        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
+      </div>
+      <form className="settings-card settings-form" onSubmit={submit}>
+        <h2>添加模型服务</h2>
+        <label>配置名称<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
+        <label>API Base URL<input type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} required placeholder="https://api.example.com/v1" /></label>
+        <label>模型名称<input value={model} onChange={(e) => setModel(e.target.value)} required maxLength={120} placeholder="模型服务商提供的 model id" /></label>
+        <label>API Key<input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required minLength={8} maxLength={500} autoComplete="off" placeholder="输入模型服务商 API Key" /></label>
+        <label className="checkbox-label"><input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />设为默认模型</label>
+        {error && <p className="form-error">{error}</p>}{success && <p className="form-success">{success}</p>}
+        <button className="primary-button" disabled={busy}>{busy ? "保存中…" : "加密保存模型配置"}</button>
+      </form>
+      <p className="quiet">生产环境仅允许公网 HTTPS 模型端点。本地 Ollama / vLLM 将通过 Local Bridge 接入。</p>
+    </section>
+  </main>;
+}
