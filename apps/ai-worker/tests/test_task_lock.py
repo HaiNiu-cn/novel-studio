@@ -24,9 +24,7 @@ class FakeRedis:
 def test_acquire_task_lock_uses_atomic_expiring_set(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(main, "redis", fake)
-
     acquired = asyncio.run(main.acquire_task_lock("task-1", "token-1"))
-
     assert acquired is True
     assert fake.set_call == (
         f"{main.TASK_LOCK_PREFIX}:task-1",
@@ -38,9 +36,7 @@ def test_acquire_task_lock_uses_atomic_expiring_set(monkeypatch):
 def test_release_task_lock_uses_compare_and_delete_script(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(main, "redis", fake)
-
     asyncio.run(main.release_task_lock("task-1", "token-1"))
-
     assert fake.eval_call == (
         main.RELEASE_LOCK_SCRIPT,
         1,
@@ -49,8 +45,12 @@ def test_release_task_lock_uses_compare_and_delete_script(monkeypatch):
     )
 
 
-def task_payload():
-    return json.dumps({
+def queue_message():
+    return json.dumps({"taskId": "task-1"})
+
+
+def full_task_payload():
+    return main.TaskPayload.model_validate({
         "taskId": "task-1",
         "type": "CONTINUE",
         "prompt": "continue",
@@ -61,13 +61,13 @@ def task_payload():
 
 def test_busy_task_lock_leaves_message_pending(monkeypatch):
     fake = FakeRedis()
+
     async def busy_set(key, value, **kwargs):
         return None
+
     fake.set = busy_set
     monkeypatch.setattr(main, "redis", fake)
-
-    should_ack = asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
-
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
     assert should_ack is False
     assert fake.eval_call is None
 
@@ -79,14 +79,16 @@ def test_terminal_task_is_not_generated_again(monkeypatch):
     async def terminal_report(*args, **kwargs):
         return {"status": "COMPLETED"}
 
+    async def unexpected_fetch(_task_id):
+        raise AssertionError("terminal task must not fetch credentials or call provider")
+
     async def unexpected_generate(_payload):
         raise AssertionError("terminal task must not call provider again")
 
     monkeypatch.setattr(main, "report", terminal_report)
+    monkeypatch.setattr(main, "fetch_task_payload", unexpected_fetch)
     monkeypatch.setattr(main, "generate", unexpected_generate)
-
-    should_ack = asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
-
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
     assert should_ack is True
     assert fake.eval_call is not None
 
@@ -105,11 +107,22 @@ def test_completion_callback_failure_is_not_misreported_as_provider_failure(monk
     async def generated_result(_payload):
         return {"text": "generated"}
 
+    async def fetch_payload(_task_id):
+        return full_task_payload()
+
     monkeypatch.setattr(main, "report", report_with_failed_completion)
+    monkeypatch.setattr(main, "fetch_task_payload", fetch_payload)
     monkeypatch.setattr(main, "generate", generated_result)
 
     with pytest.raises(httpx.ConnectError):
-        asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
+        asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
 
     assert statuses == ["RUNNING", "COMPLETED"]
     assert fake.eval_call is not None
+
+
+def test_queue_payload_contains_only_task_reference():
+    message = main.TaskMessage.model_validate_json(queue_message())
+    assert message.taskId == "task-1"
+    assert "apiKey" not in queue_message()
+    assert "prompt" not in queue_message()
