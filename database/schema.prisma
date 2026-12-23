@@ -7,10 +7,36 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum ProjectStatus { ACTIVE ARCHIVED DELETED }
-enum ChapterStatus { DRAFT IN_PROGRESS COMPLETED }
-enum AITaskStatus { PENDING QUEUED RUNNING COMPLETED FAILED CANCELLED }
-enum AITaskType { CONTINUE EXPAND REWRITE POLISH OUTLINE CHARACTER WORLD_BUILD }
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+  DELETED
+}
+
+enum ChapterStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum AITaskStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AITaskType {
+  CONTINUE
+  EXPAND
+  REWRITE
+  POLISH
+  OUTLINE
+  CHARACTER
+  WORLD_BUILD
+}
 
 model User {
   id           String        @id @default(cuid())
