@@ -86,6 +86,9 @@ export class ModelsService {
   }
 
   async update(ownerId: string, id: string, input: UpdateModelConfigDto) {
+    // Check ownership before resolving any caller-supplied hostname.
+    const owned = await this.prisma.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
+    if (!owned) throw new NotFoundException("模型配置不存在");
     const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl) : undefined;
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
