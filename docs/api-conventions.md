@@ -82,7 +82,7 @@ Create body:
 { "name": "Primary model", "provider": "openai-compatible", "baseUrl": "https://api.example.com/v1", "model": "model-name", "apiKey": "secret-value", "isDefault": true }
 ```
 
-Set `MODEL_SECRET_ENCRYPTION_KEY` to a dedicated 32-byte base64 key. In production, model endpoints must use public HTTPS. The API resolves all DNS A/AAAA records on create/update, and the worker repeats public-IP validation immediately before provider requests. DNS checks do not eliminate DNS rebinding; enforce network egress restrictions independently. Local inference is intended to connect through the separately scoped Local Bridge, which is planned but not yet implemented.
+Setting or changing a user's default model configuration is serialized by locking the owner row in the same transaction, preventing concurrent requests from leaving multiple default models. Set `MODEL_SECRET_ENCRYPTION_KEY` to a dedicated 32-byte base64 key. In production, model endpoints must use public HTTPS. The API resolves all DNS A/AAAA records on create/update, and the worker repeats public-IP validation immediately before provider requests. DNS checks do not eliminate DNS rebinding; enforce network egress restrictions independently. Local inference is intended to connect through the separately scoped Local Bridge, which is planned but not yet implemented.
 
 ## AI tasks
 
@@ -100,7 +100,7 @@ Supported types: `CONTINUE`, `EXPAND`, `REWRITE`, `POLISH`, `OUTLINE`, `CHARACTE
 
 The API stores task input in PostgreSQL and writes only an opaque task ID to the Redis Stream `novel-studio:ai-tasks`. The worker authenticates with `AI_WORKER_SHARED_SECRET` and retrieves the task payload from `GET /api/internal/ai-tasks/:id/payload`; this internal endpoint is not a client API and requires the worker secret in `x-worker-secret`. The payload contains the prompt, context, and decrypted provider credential and must only travel over private, TLS-protected service networking in production.
 
-The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports RUNNING/COMPLETED/FAILED through `POST /api/internal/ai-tasks/:id/status`, also protected by `AI_WORKER_SHARED_SECRET`. Terminal task states cannot be overwritten by stale queue deliveries. The queue remains at-least-once; a crash after provider generation but before result persistence may still cause a repeated provider call.
+The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports RUNNING/COMPLETED/FAILED through `POST /api/internal/ai-tasks/:id/status`, also protected by `AI_WORKER_SHARED_SECRET`. Terminal task states cannot be overwritten by stale queue deliveries. Missing task records are acknowledged as stale queue entries; a missing task payload/model configuration is marked FAILED, while transient internal API errors remain pending for retry. The queue remains at-least-once; a crash after provider generation but before result persistence may still cause a repeated provider call.
 
 ## Health
 
