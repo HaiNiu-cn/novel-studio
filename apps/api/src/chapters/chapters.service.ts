@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateChapterDto } from "./dto/create-chapter.dto";
 import { UpdateChapterDto } from "./dto/update-chapter.dto";
@@ -7,7 +8,7 @@ import { UpdateChapterDto } from "./dto/update-chapter.dto";
 export class ChaptersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async lockOwnedProject(tx: Parameters<PrismaService["$transaction"]>[0] extends (arg: infer T) => unknown ? T : never, ownerId: string, projectId: string) {
+  private async lockOwnedProject(tx: Prisma.TransactionClient, ownerId: string, projectId: string) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id"
       FROM "Project"
