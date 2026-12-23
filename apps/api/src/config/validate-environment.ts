@@ -15,7 +15,7 @@ function validateUrl(name: string, value: string, protocols: string[]): void {
   } catch {
     throw new Error(`Invalid production URL in environment variable: ${name}`);
   }
-  if (!protocols.includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash) {
+  if (!protocols.includes(parsed.protocol) || parsed.hash) {
     throw new Error(`Unsupported production URL in environment variable: ${name}`);
   }
 }
