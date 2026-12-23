@@ -8,3 +8,9 @@ onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"
   - "prisma"
+
+# Supply-chain hardening: reject exotic transitive sources, delay fresh releases,
+# and prevent trust-policy downgrades.
+blockExoticSubdeps: true
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
