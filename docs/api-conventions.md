@@ -34,6 +34,7 @@ All project routes require authentication. Ownership is enforced in the database
 
 - `GET /api/projects` — list the current user's non-deleted projects.
 - `POST /api/projects` — create a project.
+- `POST /api/projects/:projectId/duplicate` — create a complete independent copy of an owned project and its current chapters.
 - `GET /api/projects/:projectId` — get one project and its chapter summaries.
 - `GET /api/projects/:projectId/export` — download the complete project as a UTF-8 Markdown file, including ordered chapters and converted editor formatting.
 - `PATCH /api/projects/:projectId` — update title, description, genre, or status.
@@ -45,7 +46,9 @@ Create body:
 { "title": "A New Story", "description": "Optional premise", "genre": "Fantasy" }
 ```
 
-Project deletion is soft deletion (`status = DELETED`). A project belonging to another account is reported as not found. Export applies the same ownership and non-deleted-project checks as project reads.
+Project duplication accepts no client-supplied owner or content fields. The API locks and rechecks the source under the authenticated owner before copying its metadata and chapter content/order in one transaction. The copy starts as ACTIVE and each copied chapter starts at version 1 with a fresh history; historical snapshots and AI task records are intentionally not copied. A project belonging to another account or already soft-deleted is reported as not found. Export applies the same ownership and non-deleted-project checks as project reads.
+
+Project deletion is soft deletion (`status = DELETED`).
 
 ## Chapters
 
