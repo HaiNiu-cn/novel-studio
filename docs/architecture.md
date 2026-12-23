@@ -9,7 +9,7 @@ Novel Studio is a commercial AI novel-writing workspace built around a web edito
 - **Web app**: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, and Tiptap.
 - **Cloud API**: NestJS REST API. Owns identity, authorization, project metadata, task lifecycle, model configuration, billing, and user-authorized cloud content.
 - **AI worker**: Python + FastAPI worker. Executes generation, analysis, memory extraction, consistency review, and other workflows.
-- **Queue/cache**: Redis + BullMQ for task dispatch and coordination.
+- **Queue/cache**: Redis Streams for task dispatch, consumer groups, pending-message recovery, and task coordination.
 - **Database**: PostgreSQL; pgvector is an optional later capability, not an MVP dependency.
 - **Object storage**: S3-compatible storage for explicitly uploaded assets and exports.
 - **Local bridge**: Python service connecting to Ollama or vLLM on the user's machine.
