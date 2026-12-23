@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
@@ -43,7 +44,7 @@ async def process_message(message_id: str, fields: dict):
         return
     try:
         payload = TaskPayload.model_validate_json(raw)
-    except Exception as exc:
+    except ValidationError as exc:
         await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": f"invalid payload: {type(exc).__name__}"})
         return
 
