@@ -96,6 +96,20 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
     setPlainText(editor.getText());
   }, [editor, selected?.id]);
 
+  useEffect(() => {
+    editor?.setEditable(!busy);
+  }, [editor, busy]);
+
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const preventLoss = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventLoss);
+    return () => window.removeEventListener("beforeunload", preventLoss);
+  }, [dirty, saving]);
+
   async function loadVersions(chapterId: string) {
     const response = await fetch(`/api/projects/${projectId}/chapters/${chapterId}/versions`, { cache: "no-store" });
     if (response.ok && activeChapterId.current === chapterId) setVersions(await response.json());
@@ -265,7 +279,12 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
     <header className="editor-topbar">
       <Link href="/" className="brand"><span className="brand-mark">N</span> Novel Studio</Link>
       <div className="breadcrumb">{project?.title || "正在加载作品"}</div>
-      <Link href="/" className="quiet">返回作品列表</Link>
+      <Link href="/" className="quiet" onClick={(event) => {
+        if (dirty || saving || saveState === "error" || saveState === "conflict") {
+          event.preventDefault();
+          setError("请先完成保存或解决版本冲突，再离开编辑器。");
+        }
+      }}>返回作品列表</Link>
     </header>
     <div className="editor-layout">
       <aside className="chapter-sidebar">
@@ -287,13 +306,13 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
         <div className="eyebrow">{project?.genre || "Novel project"}</div>
         {selected ? <>
           <div className="writing-form">
-            <input className="chapter-title-input" value={title} onChange={(event) => changeTitle(event.target.value)} maxLength={160} aria-label="章节标题" />
+            <input className="chapter-title-input" value={title} onChange={(event) => changeTitle(event.target.value)} maxLength={160} aria-label="章节标题" disabled={busy} />
             <div className="editor-meta">
               <span>版本 v{selected.version} · {Array.from(plainText.replace(/\s/g, "")).length} 字</span>
               <span className={`save-indicator ${saveState}`}>{saveLabel}</span>
             </div>
             <div className="chapter-toolbar" role="toolbar" aria-label="文本格式">
-              <button type="button" disabled={!editor} aria-pressed={editor?.isActive("bold") ?? false} onClick={() => editor?.chain().focus().toggleBold().run()}>B</button>
+              <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("bold") ?? false} onClick={() => editor?.chain().focus().toggleBold().run()}>B</button>
               <button type="button" disabled={!editor} aria-pressed={editor?.isActive("italic") ?? false} onClick={() => editor?.chain().focus().toggleItalic().run()}><i>I</i></button>
               <button type="button" disabled={!editor} aria-pressed={editor?.isActive("heading", { level: 2 }) ?? false} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>
               <button type="button" disabled={!editor} aria-pressed={editor?.isActive("bulletList") ?? false} onClick={() => editor?.chain().focus().toggleBulletList().run()}>• 列表</button>
