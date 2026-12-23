@@ -140,3 +140,36 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .ai-result { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
 .ai-result-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
 .ai-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.9 Georgia, "Times New Roman", serif; color: #403b34; margin: 12px 0 0; }
+
+
+/* Tiptap authoring surface, autosave state, and version restoration */
+.chapter-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.chapter-toolbar button { min-width: 34px; border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 6px 9px; color: #61594f; font-size: 11px; cursor: pointer; }
+.chapter-toolbar button:hover, .chapter-toolbar button[aria-pressed="true"] { border-color: #ddd3c6; background: #f1ede6; color: #2d2923; }
+.chapter-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+.chapter-rich-editor { min-height: 52vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 28px clamp(18px, 3vw, 38px); outline: none; color: #3e3a34; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.95; }
+.chapter-rich-editor:focus { border-color: #c8b59e; box-shadow: 0 0 0 3px #9b80620d; }
+.chapter-rich-editor > * + * { margin-top: 1em; }
+.chapter-rich-editor p { margin: 0 0 1em; white-space: pre-wrap; }
+.chapter-rich-editor h1, .chapter-rich-editor h2, .chapter-rich-editor h3 { color: #29251f; font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin: 1.3em 0 .6em; }
+.chapter-rich-editor h2 { font-size: 1.35em; }
+.chapter-rich-editor h3 { font-size: 1.15em; }
+.chapter-rich-editor blockquote { border-left: 3px solid #d8cbbb; margin-left: 0; padding-left: 18px; color: #74695d; }
+.chapter-rich-editor ul, .chapter-rich-editor ol { padding-left: 1.5em; }
+.chapter-rich-editor li { padding-left: .25em; }
+.chapter-rich-editor pre { overflow-x: auto; border-radius: 8px; background: #f4f1eb; padding: 14px; font: 13px/1.6 ui-monospace, monospace; }
+.chapter-rich-editor code { border-radius: 4px; background: #f0ede7; padding: 2px 4px; font: .9em ui-monospace, monospace; }
+.chapter-rich-editor hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+.chapter-rich-editor p.is-editor-empty:first-child::before { color: #aaa196; content: attr(data-placeholder); float: left; height: 0; pointer-events: none; }
+.editor-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.save-indicator { font-size: 11px; white-space: nowrap; }
+.save-indicator.saved { color: #657d5d; }
+.save-indicator.dirty, .save-indicator.saving { color: #9a7448; }
+.save-indicator.error, .save-indicator.conflict { color: #a33e32; }
+.version-row > div { display: grid; gap: 5px; min-width: 0; }
+.version-row .secondary-button { flex: 0 0 auto; }
+@media (max-width: 650px) {
+  .chapter-rich-editor { min-height: 45vh; padding: 20px 16px; font-size: 16px; }
+  .editor-meta { align-items: flex-start; flex-direction: column; }
+  .version-row { align-items: flex-start; }
+}
