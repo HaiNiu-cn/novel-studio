@@ -121,12 +121,21 @@ async def process_message(message_id: str, fields: dict) -> bool:
             await report(message.taskId, "FAILED", error="Task payload is invalid")
             return True
 
-        try:
-            result = await generate(payload)
-        except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
-            logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
-            await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
-            return True
+        if payload.existingOutput is not None:
+            # Reuse the database result journal if the previous worker persisted
+            # generation output but could not complete the final status callback.
+            result = payload.existingOutput
+        else:
+            try:
+                result = await generate(payload)
+            except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
+                logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
+                await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
+                return True
+
+            # Persist the generated output while the task is still RUNNING.
+            # A retry can fetch this result and avoid paying for another call.
+            await report(message.taskId, "RUNNING", output=result)
 
         await report(message.taskId, "COMPLETED", output=result)
         return True

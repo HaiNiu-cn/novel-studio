@@ -28,11 +28,11 @@ Manuscript content is not uploaded by default. Cloud persistence, synchronizatio
 2. The API verifies project ownership, resolves the user's selected model configuration, persists task input, and creates a Redis Stream entry containing only the task ID.
 3. A worker consumes the queue entry, acquires a per-task Redis lock, and authenticates to the internal API using the dedicated worker shared secret.
 4. The worker fetches the task prompt, context, and decrypted provider credential over the internal API. These values are not stored in Redis queue entries.
-5. The worker calls the OpenAI-compatible provider and reports RUNNING/COMPLETED/FAILED state through the authenticated internal callback.
+5. The worker calls the OpenAI-compatible provider, persists successful output to PostgreSQL while the task is still RUNNING, then reports terminal state through the authenticated internal callback. If completion reporting fails, a retry reuses the stored output instead of calling the provider again.
 6. The API persists the task result. Clients can read task status and output through the authenticated task endpoints.
 7. Chapter edits use optimistic concurrency and persist the previous version snapshot in the same transaction as the update.
 
-The queue provides at-least-once delivery. Task locks and immutable terminal states reduce duplicate processing, but a crash after provider generation and before result persistence can still cause a repeated provider call. Provider-side idempotency or a durable result journal is a future hardening item.
+The queue provides at-least-once delivery. Task locks, immutable terminal states, and the PostgreSQL result journal reduce duplicate processing and repeated provider charges. A crash after provider generation but before the result-journal write can still cause a repeated provider call; provider-side idempotency remains a future hardening item.
 
 ## MVP scope
 
