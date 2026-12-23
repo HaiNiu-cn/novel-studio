@@ -22,6 +22,7 @@ CONSUMER = os.getenv("WORKER_CONSUMER", f"worker-{uuid.uuid4().hex[:8]}")
 PENDING_IDLE_MS = 60_000
 TASK_LOCK_TTL_SECONDS = 300
 TASK_LOCK_PREFIX = "novel-studio:ai-task-lock"
+TASK_STATUS_POLL_SECONDS = 5.0
 RELEASE_LOCK_SCRIPT = """
 if redis.call("get", KEYS[1]) == ARGV[1] then
   return redis.call("del", KEYS[1])
@@ -76,6 +77,49 @@ async def fetch_task_payload(task_id: str) -> TaskPayload:
         return TaskPayload.model_validate(response.json())
 
 
+async def fetch_task_status(task_id: str) -> dict:
+    async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+        response = await client.get(
+            f"{internal_api_url()}/api/internal/ai-tasks/{task_id}/status",
+            headers=worker_headers(),
+        )
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {}
+
+
+async def generate_with_cancellation(payload: TaskPayload) -> dict | None:
+    generation = asyncio.create_task(generate(payload))
+    try:
+        while not generation.done():
+            done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)
+            if done:
+                return await generation
+            try:
+                state = await fetch_task_status(payload.taskId)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    logger.info("AI task %s was removed during generation", payload.taskId)
+                    state = {"status": "CANCELLED"}
+                else:
+                    logger.warning("Unable to poll AI task %s status (%s)", payload.taskId, exc.response.status_code)
+                    continue
+            except httpx.HTTPError as exc:
+                logger.warning("Unable to poll AI task %s status (%s)", payload.taskId, type(exc).__name__)
+                continue
+
+            if state.get("status") in {"CANCELLED", "FAILED", "COMPLETED"}:
+                generation.cancel()
+                await asyncio.gather(generation, return_exceptions=True)
+                return None
+        return await generation
+    except BaseException:
+        if not generation.done():
+            generation.cancel()
+            await asyncio.gather(generation, return_exceptions=True)
+        raise
+
+
 async def acquire_task_lock(task_id: str, token: str) -> bool:
     assert redis is not None
     key = f"{TASK_LOCK_PREFIX}:{task_id}"
@@ -116,8 +160,6 @@ async def process_message(message_id: str, fields: dict) -> bool:
         if state.get("status") in {"COMPLETED", "FAILED", "CANCELLED"}:
             return True
 
-        # Retrieve manuscript context and provider credentials only after the
-        # worker has authenticated to the API. Neither is stored in Redis.
         try:
             payload = await fetch_task_payload(message.taskId)
         except httpx.HTTPStatusError as exc:
@@ -132,20 +174,24 @@ async def process_message(message_id: str, fields: dict) -> bool:
             return True
 
         if payload.existingOutput is not None:
-            # Reuse the database result journal if the previous worker persisted
-            # generation output but could not complete the final status callback.
             result = payload.existingOutput
         else:
             try:
-                result = await generate(payload)
+                result = await generate_with_cancellation(payload)
             except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
                 logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
                 await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
                 return True
 
+            if result is None:
+                logger.info("AI task %s was cancelled while generating", message.taskId)
+                return True
+
             # Persist the generated output while the task is still RUNNING.
             # A retry can fetch this result and avoid paying for another call.
-            await report(message.taskId, "RUNNING", output=result)
+            persisted = await report(message.taskId, "RUNNING", output=result)
+            if persisted.get("status") != "RUNNING":
+                return True
 
         await report(message.taskId, "COMPLETED", output=result)
         return True
