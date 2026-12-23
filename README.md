@@ -27,7 +27,7 @@ Requirements: Node.js 20+, pnpm 10+, Python 3.11+, and Docker Compose.
 7. In another terminal, start the web app: `pnpm --filter @novel-studio/web dev`.
 8. Start the worker with `docker compose up -d ai-worker`, or run it manually from `apps/ai-worker` after configuring `REDIS_URL`, `API_INTERNAL_URL`, and `AI_WORKER_SHARED_SECRET`.
 
-The web app is served at http://localhost:3000. The API health endpoint is http://localhost:4000/api/health. The Next.js server-side API proxy uses `API_INTERNAL_URL` (default `http://localhost:4000`) to reach the NestJS API; keep this as a server-only variable, not a `NEXT_PUBLIC_` value.
+The web app is served at http://localhost:3000. The API readiness endpoint is http://localhost:4000/api/health; liveness is http://localhost:4000/api/health/live. The Next.js server-side API proxy uses `API_INTERNAL_URL` (default `http://localhost:4000`) to reach the NestJS API; keep this as a server-only variable, not a `NEXT_PUBLIC_` value.
 
 ## Current implementation
 
@@ -39,7 +39,7 @@ The web app is served at http://localhost:3000. The API health endpoint is http:
 - Python worker for OpenAI-compatible non-streaming chat completions.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 
-Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, persistent novel memory, outline/entity management, Local Bridge, import/export, and production migration/deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, persistent novel memory, outline/entity management, Local Bridge, import/export, and production deployment automation remains follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
 
 ## AI model setup
 
