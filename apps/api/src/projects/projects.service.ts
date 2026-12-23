@@ -66,6 +66,56 @@ export class ProjectsService {
     });
   }
 
+  async duplicate(ownerId: string, projectId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize against project updates/deletion and ensure the source still belongs to this user.
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "Project"
+        WHERE "id" = ${projectId}
+          AND "ownerId" = ${ownerId}
+          AND "status" <> 'DELETED'
+        FOR UPDATE
+      `;
+      if (!rows.length) throw new NotFoundException("作品不存在");
+
+      const source = await tx.project.findFirst({
+        where: { id: projectId, ownerId, status: { not: "DELETED" } },
+        select: {
+          title: true,
+          description: true,
+          genre: true,
+          chapters: {
+            orderBy: { sortOrder: "asc" },
+            select: { title: true, content: true, sortOrder: true, wordCount: true, status: true },
+          },
+        },
+      });
+      if (!source) throw new NotFoundException("作品不存在");
+
+      const copyTitle = `${source.title.slice(0, 114)}（副本）`;
+      return tx.project.create({
+        data: {
+          ownerId,
+          title: copyTitle,
+          description: source.description,
+          genre: source.genre,
+          status: "ACTIVE",
+          chapters: {
+            create: source.chapters.map((chapter) => ({
+              title: chapter.title,
+              content: chapter.content,
+              sortOrder: chapter.sortOrder,
+              wordCount: chapter.wordCount,
+              status: chapter.status,
+            })),
+          },
+        },
+        select: projectSummary,
+      });
+    });
+  }
+
   async update(ownerId: string, projectId: string, input: UpdateProjectDto) {
     const result = await this.prisma.project.updateMany({
       where: { id: projectId, ownerId, status: { not: "DELETED" } },
