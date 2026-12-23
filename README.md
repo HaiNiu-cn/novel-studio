@@ -35,7 +35,7 @@ The web app is served at http://localhost:3000. The API health endpoint is http:
 - Redis-backed registration and login rate limits.
 - User-scoped project and chapter APIs, chapter version snapshots, optimistic concurrency, and serialized chapter creation.
 - Encrypted model configuration using AES-256-GCM.
-- Redis Streams AI task dispatch with pending-message recovery, task locks, and terminal-state protection.
+- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
 - Python worker for OpenAI-compatible non-streaming chat completions.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 
