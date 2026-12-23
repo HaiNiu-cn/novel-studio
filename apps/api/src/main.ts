@@ -4,8 +4,10 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
-  if (process.env.NODE_ENV === "production" && !process.env.JWT_ACCESS_SECRET) {
-    throw new Error("JWT_ACCESS_SECRET must be configured in production");
+  if (process.env.NODE_ENV === "production") {
+    const required = ["JWT_ACCESS_SECRET", "MODEL_SECRET_ENCRYPTION_KEY", "AI_WORKER_SHARED_SECRET"];
+    const missing = required.filter((key) => !process.env[key]);
+    if (missing.length) throw new Error(`Missing required production secrets: ${missing.join(", ")}`);
   }
 
   const app = await NestFactory.create(AppModule);
