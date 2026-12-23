@@ -1,9 +1,9 @@
 name: Bootstrap pnpm lockfile
 
 on:
-  push:
-    branches:
-      - chore/pnpm-lockfile-bootstrap
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
@@ -14,12 +14,13 @@ concurrency:
 
 jobs:
   generate-lockfile:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref }}
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -30,7 +31,7 @@ jobs:
         run: pnpm install --lockfile-only --ignore-scripts
       - name: Commit generated lockfile
         env:
-          BRANCH_NAME: ${{ github.ref_name }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
