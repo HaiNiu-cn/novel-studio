@@ -8,6 +8,13 @@ import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 export class AiTasksController {
   constructor(private readonly tasks: AiTasksService) {}
 
+  private assertWorkerSecret(supplied?: string) {
+    const expected = process.env.AI_WORKER_SHARED_SECRET ?? "";
+    if (!expected || !supplied) throw new UnauthorizedException();
+    const a = Buffer.from(supplied), b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedException();
+  }
+
   @UseGuards(AuthGuard)
   @Post("ai-tasks")
   create(@Req() req: AuthenticatedRequest, @Body() body: CreateAiTaskDto) { return this.tasks.create(req.user.sub, body); }
@@ -20,12 +27,15 @@ export class AiTasksController {
   @Get("ai-tasks/:id")
   get(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.tasks.get(req.user.sub, id); }
 
+  @Get("internal/ai-tasks/:id/payload")
+  workerPayload(@Param("id") id: string, @Headers("x-worker-secret") supplied?: string) {
+    this.assertWorkerSecret(supplied);
+    return this.tasks.getWorkerPayload(id);
+  }
+
   @Post("internal/ai-tasks/:id/status")
   async workerUpdate(@Param("id") id: string, @Headers("x-worker-secret") supplied?: string, @Body() body?: { status?: "RUNNING" | "COMPLETED" | "FAILED"; output?: unknown; error?: string }) {
-    const expected = process.env.AI_WORKER_SHARED_SECRET ?? "";
-    if (!expected || !supplied) throw new UnauthorizedException();
-    const a = Buffer.from(supplied), b = Buffer.from(expected);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedException();
+    this.assertWorkerSecret(supplied);
     if (!body?.status || !["RUNNING", "COMPLETED", "FAILED"].includes(body.status)) throw new UnauthorizedException("Invalid worker status");
     return this.tasks.workerUpdate(id, body.status, body.output, body.error);
   }
