@@ -42,4 +42,4 @@ Build the vertical slice first: authentication, projects, chapters, editor, clou
 
 Use Docker Compose for local development and a container-based deployment for services. Keep web, API, worker, Redis, PostgreSQL, and object storage independently configurable. Add Nginx or a managed ingress for TLS and routing. Instrument services with structured logs, request/task IDs, Sentry, and OpenTelemetry.
 
-Production requires secret-manager-managed credentials, private service networking, TLS, outbound egress restrictions, database backups, and an explicit database migration process. Application-level DNS checks are defense in depth and do not replace firewall enforcement.
+Production requires secret-manager-managed credentials, private service networking, TLS, outbound egress restrictions, database backups, and an explicit database migration process. Use `/api/health/live` for process liveness and `/api/health` for readiness checks against PostgreSQL and Redis. Application-level DNS checks are defense in depth and do not replace firewall enforcement.
