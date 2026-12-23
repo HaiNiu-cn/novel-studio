@@ -141,7 +141,6 @@ def test_persisted_result_is_reused_after_completion_callback_failure(monkeypatc
     assert journal["output"] == {"text": "generated"}
     assert statuses == ["RUNNING", "RUNNING", "COMPLETED"]
 
-    # The retry reads the stored result and completes without another provider call.
     should_ack = asyncio.run(main.process_message("message-2", {"payload": queue_message()}))
     assert should_ack is True
     assert generation_calls == 1
@@ -249,7 +248,6 @@ def test_deleted_task_is_acknowledged_without_provider_call(monkeypatch):
     assert should_ack is True
 
 
-
 def test_acknowledgement_atomically_removes_processed_stream_entry(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(main, "redis", fake)
@@ -277,3 +275,46 @@ def test_dead_letter_stream_has_a_bounded_retention_limit(monkeypatch):
         {"messageId": "message-1", "reason": "missing payload"},
         {"maxlen": main.MAX_DEAD_LETTER_LENGTH, "approximate": True},
     )
+
+
+def test_generation_is_cancelled_when_task_is_cancelled(monkeypatch):
+    cancelled = asyncio.Event()
+
+    async def slow_generation(_payload):
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def cancelled_status(_task_id):
+        return {"status": "CANCELLED"}
+
+    monkeypatch.setattr(main, "generate", slow_generation)
+    monkeypatch.setattr(main, "fetch_task_status", cancelled_status)
+    monkeypatch.setattr(main, "TASK_STATUS_POLL_SECONDS", 0.001)
+
+    result = asyncio.run(main.generate_with_cancellation(full_task_payload()))
+
+    assert result is None
+    assert cancelled.is_set()
+
+
+def test_generation_continues_when_status_api_has_temporary_error(monkeypatch):
+    calls = 0
+
+    async def short_generation(_payload):
+        return {"text": "generated"}
+
+    async def unavailable_status(_task_id):
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectError("temporary outage")
+
+    monkeypatch.setattr(main, "generate", short_generation)
+    monkeypatch.setattr(main, "fetch_task_status", unavailable_status)
+
+    result = asyncio.run(main.generate_with_cancellation(full_task_payload()))
+
+    assert result == {"text": "generated"}
+    assert calls == 0
