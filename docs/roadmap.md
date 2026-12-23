@@ -1,38 +1,46 @@
 # Roadmap
 
-## Phase 0 — Foundation
+## Completed foundation
 
 - Monorepo, coding standards, CI, environment templates, and architecture documentation.
-- Service health endpoints and local Docker Compose dependencies.
-- Database migrations and shared API schemas.
+- Docker Compose local infrastructure with password-protected Redis and loopback-only published ports.
+- Initial PostgreSQL schema and checked-in Prisma migration; CI applies migrations against an ephemeral PostgreSQL instance.
+- Account registration/login, JWT access tokens, and Redis-backed authentication rate limits.
+- User-scoped project/chapter APIs, chapter version snapshots, optimistic concurrency, and serialized chapter creation.
+- Encrypted model configuration, provider URL DNS/IP checks, AI task dispatch, and Python Worker.
+- Queue entries contain only task IDs; the worker retrieves task context and credentials through an authenticated internal API.
 
-## Phase 1 — Four-week MVP
+## Phase 1 — MVP
 
-### Week 1: platform skeleton
-- Next.js application shell and authentication screens.
-- NestJS API, PostgreSQL schema, migrations, and project CRUD.
-- Shared types, validation schemas, linting, formatting, and CI.
+### Writing workspace
 
-### Week 2: writing workspace
-- Project and chapter management.
-- Tiptap editor with autosave and optimistic concurrency.
-- Chapter version snapshots and basic history UI.
-- Cloud model configuration and connectivity test.
+- Complete the Tiptap authoring experience, autosave, and chapter history/restore UI.
+- Improve project/outline navigation and authoring workflows.
+- Add robust import/export for Markdown, DOCX, and project archives.
 
-### Week 3: generation pipeline
-- Redis queue and Python AI worker.
-- Model gateway with provider adapters and timeout/retry policy.
-- Initial workflows: outline generation, chapter drafting, continuation, rewrite, and polish.
-- Local Bridge pairing and Ollama/vLLM inference.
+### Generation pipeline
 
-### Week 4: reliability and release
-- Task progress streaming, cancellation, retries, and failure handling.
-- Version restore, Markdown/ZIP export, and import validation.
-- End-to-end tests, security review, deployment documentation, and staging release.
+- Add task progress events, cancellation, retry policy, and per-user quotas.
+- Add durable result journaling/provider idempotency to reduce duplicate model calls after worker crashes.
+- Add provider connectivity tests, cost accounting, and model usage telemetry.
+- Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
+
+### Long-form story intelligence
+
+- Add outline trees, story entities, character state, story memories, timelines, and foreshadow tracking.
+- Add provenance-aware retrieval and consistency checks after the basic data model and workflows are stable.
+- Defer complex multi-agent orchestration and vector search until reliable context construction and evaluation are in place.
+
+### Reliability and release
+
+- Implement refresh-token rotation, session revocation, account recovery, and email verification.
+- Add API integration and end-to-end tests for auth, projects, chapters, model configs, AI tasks, and worker callbacks.
+- Add audit events, backup/restore drills, Sentry/OpenTelemetry, deployment manifests, and production egress firewall policy.
+- Add billing, plan entitlements, usage metering, and provider spend controls.
 
 ## MVP acceptance criteria
 
-A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, connect a local bridge, generate content through either route, observe task progress, cancel or retry a task, inspect/restore chapter versions, and export a project.
+A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, generate content through the worker, observe task status, inspect chapter versions, and export a project. Local Bridge, full task cancellation/progress streaming, and advanced long-form memory are not yet implemented.
 
 ## Deferred scope
 

@@ -22,7 +22,7 @@ Requirements: Node.js 20+, pnpm 10+, Python 3.11+, and Docker Compose.
 2. Install the exact dependency graph: `pnpm install --frozen-lockfile`.
 3. Start local infrastructure: `docker compose up -d postgres redis minio`. Published ports bind to loopback; Redis requires the configured password.
 4. Generate the Prisma client: `pnpm --filter @novel-studio/api db:generate`.
-5. Apply the development schema: `pnpm --filter @novel-studio/api db:push`. This is a development-only shortcut; do not use `db push` as a production migration strategy.
+5. Apply checked-in migrations: `pnpm --filter @novel-studio/api db:migrate:deploy`. When changing the Prisma schema locally, use `pnpm --filter @novel-studio/api db:migrate:dev` to create a migration, then review and commit the generated SQL.
 6. Start the API: `pnpm --filter @novel-studio/api dev`.
 7. In another terminal, start the web app: `pnpm --filter @novel-studio/web dev`.
 8. Start the worker with `docker compose up -d ai-worker`, or run it manually from `apps/ai-worker` after configuring `REDIS_URL`, `API_INTERNAL_URL`, and `AI_WORKER_SHARED_SECRET`.

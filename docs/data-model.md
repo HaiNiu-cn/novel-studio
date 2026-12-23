@@ -1,36 +1,52 @@
 # Data Model
 
-## Core entities
+## Implemented Prisma models
 
-- **User**: account identity, profile, status, and timestamps.
-- **Workspace/Team**: optional collaboration boundary; MVP can begin with a personal workspace.
-- **Project**: novel metadata, owner/workspace, settings, content storage policy, and timestamps.
-- **Chapter**: project, title, order, content reference or body, status, current version, and timestamps.
-- **ChapterVersion**: immutable snapshot, chapter version number, content checksum, author/source, and creation time.
+The current Prisma schema in `database/schema.prisma` implements the following entities:
+
+- **User**: email, bcrypt password hash, optional display name, and timestamps.
+- **Project**: owner, title, description, genre, ACTIVE/ARCHIVED/DELETED status, and timestamps.
+- **Chapter**: project, title, body content, sort order, DRAFT/IN_PROGRESS/COMPLETED status, current version, word count, and timestamps.
+- **ChapterVersion**: immutable prior title/content snapshot, version number, word count, and creation time.
+- **ModelConfig**: owner, provider name, base URL, model identifier, encrypted API key, default flag, and timestamps.
+- **AITask**: owner, optional project/model configuration, task type/status, JSON input/output, error, lifecycle timestamps.
+
+User owns projects and model configurations. A project contains chapters and AI tasks. A chapter contains immutable prior-version snapshots. AI tasks belong to a user and may reference a project and model configuration; deleting a model configuration or project sets the optional task relation to null.
+
+## Planned entities
+
+The following are part of the target product model but are not yet represented in the current Prisma schema:
+
+- **Workspace/Team**: collaboration boundary for multi-user workspaces.
 - **OutlineNode**: hierarchical outline item with parent, order, summary, and status.
 - **StoryEntity**: character, location, organization, item, or other canon entity with structured attributes.
 - **StoryMemory**: extracted fact or state with provenance, confidence, scope, and approval status.
 - **Foreshadow**: setup/payoff record, status, linked chapters, and notes.
-- **ModelProvider/ModelConfig**: provider metadata and encrypted credential reference; never store plaintext secrets.
-- **BridgeDevice**: user-owned device, public identity, capabilities, last-seen state, and revocation status.
-- **AITask**: type, owner, project, target, input parameters, status, progress, selected model route, and timestamps.
+- **BridgeDevice**: user-owned local device, public identity, capabilities, last-seen state, and revocation status.
 - **AITaskEvent**: append-only progress/event stream for observability and replay.
 - **ExportJob**: format, scope, status, artifact reference, and expiry.
+- **Billing/Usage**: plans, entitlements, usage counters, provider cost records, and invoices.
+
+These planned entities should be introduced only with corresponding ownership rules, migrations, API contracts, and tests.
 
 ## Relationships
 
-A user owns or belongs to workspaces. A workspace contains projects. A project contains chapters, outline nodes, story entities, memories, and foreshadows. A chapter has many immutable versions. AI tasks belong to a user and may reference a project, chapter, and model configuration. Bridge devices belong to a user and can be revoked independently.
+A user owns projects and model configurations. A project contains chapters and AI tasks. A chapter has many immutable prior versions. An AI task belongs to a user and may reference a project and model configuration. Local bridge devices, workspaces, story entities, memories, foreshadows, and export jobs are future modules.
 
 ## Persistence rules
 
-- Use UUIDs (or another consistent opaque identifier) for externally exposed IDs.
+- Current externally exposed identifiers use Prisma `cuid()`; keep identifiers opaque and consistent.
 - Store timestamps in UTC.
-- Use soft deletion only where recovery/audit requirements justify it.
+- Use soft deletion only where recovery/audit requirements justify it. Projects currently use `status = DELETED`.
 - Store large exports and explicitly uploaded assets in object storage; keep metadata and checksums in PostgreSQL.
-- Encrypt provider credentials with a managed key or envelope-encryption scheme. Do not log credentials or prompt content by default.
-- Use optimistic concurrency for chapter writes with an `expected_version` field. Return HTTP 409 on stale writes.
-- Keep chapter versions immutable; restoration creates a new version rather than rewriting history.
+- Encrypt provider credentials with the dedicated AES-256-GCM key. Never store plaintext secrets or log credentials/prompt content by default.
+- Use optimistic concurrency for chapter writes with an `expectedVersion` field. Return HTTP 409 on stale writes.
+- Keep chapter versions immutable; restoration should create a new version rather than rewriting history.
+- Apply schema changes through checked-in Prisma migrations. `db push` is a local-development convenience only, not a production deployment mechanism.
 
-## Initial database modules
+## Migration layout
 
-Start with users, workspaces, projects, chapters, chapter_versions, ai_tasks, ai_task_events, model_configs, and bridge_devices. Add outlines, story_entities, story_memories, and foreshadows as the writing workflow matures.
+- Canonical schema: `database/schema.prisma`
+- Migration history: `database/migrations/`
+- Development migration command: `pnpm --filter @novel-studio/api db:migrate:dev`
+- Production/CI migration command: `pnpm --filter @novel-studio/api db:migrate:deploy`
