@@ -1,5 +1,6 @@
 import asyncio
 import json
+import socket
 
 import httpx
 import pytest
@@ -126,3 +127,28 @@ def test_queue_payload_contains_only_task_reference():
     assert message.taskId == "task-1"
     assert "apiKey" not in queue_message()
     assert "prompt" not in queue_message()
+
+
+def test_provider_dns_resolution_failure_marks_task_failed(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+    statuses = []
+
+    async def report_status(_task_id, status, **kwargs):
+        statuses.append(status)
+        return {"status": status}
+
+    async def fetch_payload(_task_id):
+        return full_task_payload()
+
+    async def provider_dns_failure(_payload):
+        raise socket.gaierror("temporary DNS failure")
+
+    monkeypatch.setattr(main, "report", report_status)
+    monkeypatch.setattr(main, "fetch_task_payload", fetch_payload)
+    monkeypatch.setattr(main, "generate", provider_dns_failure)
+
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
+
+    assert should_ack is True
+    assert statuses == ["RUNNING", "FAILED"]

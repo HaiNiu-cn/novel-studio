@@ -43,7 +43,7 @@ async def generate(task: TaskPayload) -> dict:
     url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
     headers = {"Authorization": f"Bearer {task.model.apiKey}", "Content-Type": "application/json"}
     body = {"model": task.model.model, "messages": build_messages(task.type, task.prompt, task.context), "temperature": 0.75, "stream": False}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=15.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=15.0), trust_env=False) as client:
         response = await client.post(url, headers=headers, json=body)
         response.raise_for_status()
         data = response.json()
