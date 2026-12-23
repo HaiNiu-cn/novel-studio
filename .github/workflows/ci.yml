@@ -22,7 +22,7 @@ jobs:
       - name: Enable pnpm
         run: corepack enable
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example config --quiet
       - name: Generate Prisma Client
