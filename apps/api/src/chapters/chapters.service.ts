@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateChapterDto } from "./dto/create-chapter.dto";
 import { UpdateChapterDto } from "./dto/update-chapter.dto";
@@ -7,27 +8,29 @@ import { UpdateChapterDto } from "./dto/update-chapter.dto";
 export class ChaptersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async assertProjectOwner(ownerId: string, projectId: string) {
-    const project = await this.prisma.project.findFirst({
-      where: { id: projectId, ownerId, status: { not: "DELETED" } },
-      select: { id: true },
-    });
-    if (!project) throw new NotFoundException("作品不存在");
+  private async lockOwnedProject(tx: Prisma.TransactionClient, ownerId: string, projectId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Project"
+      WHERE "id" = ${projectId}
+        AND "ownerId" = ${ownerId}
+        AND "status" <> 'DELETED'
+      FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException("作品不存在");
   }
 
   async list(ownerId: string, projectId: string) {
-    await this.assertProjectOwner(ownerId, projectId);
     return this.prisma.chapter.findMany({
-      where: { projectId },
+      where: { projectId, project: { ownerId, status: { not: "DELETED" } } },
       orderBy: { sortOrder: "asc" },
       select: { id: true, title: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
     });
   }
 
   async get(ownerId: string, projectId: string, chapterId: string) {
-    await this.assertProjectOwner(ownerId, projectId);
     const chapter = await this.prisma.chapter.findFirst({
-      where: { id: chapterId, projectId },
+      where: { id: chapterId, projectId, project: { ownerId, status: { not: "DELETED" } } },
       select: { id: true, projectId: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
     });
     if (!chapter) throw new NotFoundException("章节不存在");
@@ -35,28 +38,32 @@ export class ChaptersService {
   }
 
   async create(ownerId: string, projectId: string, input: CreateChapterDto) {
-    await this.assertProjectOwner(ownerId, projectId);
-    const last = await this.prisma.chapter.findFirst({
-      where: { projectId },
-      orderBy: { sortOrder: "desc" },
-      select: { sortOrder: true },
-    });
-    const content = input.content ?? "";
-    return this.prisma.chapter.create({
-      data: {
-        projectId,
-        title: input.title.trim(),
-        content,
-        wordCount: Array.from(content.replace(/\s/g, "")).length,
-        sortOrder: (last?.sortOrder ?? 0) + 1,
-      },
-      select: { id: true, projectId: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the parent row so concurrent creates serialize sortOrder allocation
+      // and project soft-deletion cannot race a chapter write.
+      await this.lockOwnedProject(tx, ownerId, projectId);
+      const last = await tx.chapter.findFirst({
+        where: { projectId },
+        orderBy: { sortOrder: "desc" },
+        select: { sortOrder: true },
+      });
+      const content = input.content ?? "";
+      return tx.chapter.create({
+        data: {
+          projectId,
+          title: input.title.trim(),
+          content,
+          wordCount: Array.from(content.replace(/\s/g, "")).length,
+          sortOrder: (last?.sortOrder ?? 0) + 1,
+        },
+        select: { id: true, projectId: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
+      });
     });
   }
 
   async update(ownerId: string, projectId: string, chapterId: string, input: UpdateChapterDto) {
-    await this.assertProjectOwner(ownerId, projectId);
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOwnedProject(tx, ownerId, projectId);
       const current = await tx.chapter.findFirst({ where: { id: chapterId, projectId } });
       if (!current) throw new NotFoundException("章节不存在");
       if (current.version !== input.expectedVersion) {
@@ -99,8 +106,10 @@ export class ChaptersService {
   }
 
   async history(ownerId: string, projectId: string, chapterId: string) {
-    await this.assertProjectOwner(ownerId, projectId);
-    const chapter = await this.prisma.chapter.findFirst({ where: { id: chapterId, projectId }, select: { id: true } });
+    const chapter = await this.prisma.chapter.findFirst({
+      where: { id: chapterId, projectId, project: { ownerId, status: { not: "DELETED" } } },
+      select: { id: true },
+    });
     if (!chapter) throw new NotFoundException("章节不存在");
     return this.prisma.chapterVersion.findMany({
       where: { chapterId },
