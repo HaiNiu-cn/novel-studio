@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
@@ -84,7 +85,7 @@ export class AiTasksService implements OnModuleDestroy {
 
   async cancel(ownerId: string, id: string) {
     const result = await this.prisma.aITask.updateMany({
-      where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: null },
+      where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
       data: { status: "CANCELLED", error: "用户已取消任务", completedAt: new Date() },
     });
     const task = await this.prisma.aITask.findFirst({
