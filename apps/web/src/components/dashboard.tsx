@@ -23,6 +23,7 @@ export function Dashboard() {
   const [genre, setGenre] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   async function loadProjects() {
     const response = await fetch("/api/projects", { cache: "no-store" });
@@ -60,6 +61,22 @@ export function Dashboard() {
       setError(err instanceof Error ? err.message : "创建失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function duplicateProject(project: Project) {
+    setDuplicatingId(project.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/duplicate`, { method: "POST" });
+      const data = await response.json();
+      if (response.status === 401) { router.replace("/login"); return; }
+      if (!response.ok) throw new Error(data.message || "复制作品失败");
+      setProjects((current) => [data, ...current]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "复制作品失败");
+    } finally {
+      setDuplicatingId(null);
     }
   }
 
@@ -105,7 +122,12 @@ export function Dashboard() {
                 <div className="project-title">{project.title}</div>
                 <div className="project-meta">{project.genre || "未设置题材"} · {project._count.chapters} 章 · {new Date(project.updatedAt).toLocaleDateString("zh-CN")}</div>
               </Link>
-              <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
+              <div className="project-actions">
+                <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
+                <button className="text-button" onClick={() => duplicateProject(project)} disabled={duplicatingId !== null}>
+                  {duplicatingId === project.id ? "复制中…" : "复制作品"}
+                </button>
+              </div>
             </div>)}
           </div>}
         </section>
