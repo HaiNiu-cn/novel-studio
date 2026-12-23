@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { ChaptersService } from "./chapters.service";
 import { CreateChapterDto } from "./dto/create-chapter.dto";
 import { UpdateChapterDto } from "./dto/update-chapter.dto";
+import { RestoreChapterVersionDto } from "./dto/restore-chapter-version.dto";
 
 @UseGuards(AuthGuard)
 @Controller("projects/:projectId/chapters")
@@ -27,6 +28,17 @@ export class ChaptersController {
   @Patch(":chapterId")
   update(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("chapterId") chapterId: string, @Body() body: UpdateChapterDto) {
     return this.chapters.update(request.user.sub, projectId, chapterId, body);
+  }
+
+  @Post(":chapterId/versions/:version/restore")
+  restore(
+    @Req() request: AuthenticatedRequest,
+    @Param("projectId") projectId: string,
+    @Param("chapterId") chapterId: string,
+    @Param("version", ParseIntPipe) version: number,
+    @Body() body: RestoreChapterVersionDto,
+  ) {
+    return this.chapters.restore(request.user.sub, projectId, chapterId, version, body);
   }
 
   @Get(":chapterId/versions")
