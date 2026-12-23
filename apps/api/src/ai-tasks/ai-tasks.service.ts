@@ -1,17 +1,14 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
-import { randomUUID } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 
 @Injectable()
 export class AiTasksService {
-  private readonly redis: Redis;
-  constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {
-    this.redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2, lazyConnect: true });
-    void this.redis.connect().catch(() => undefined);
-  }
+  private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
+
+  constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
 
   async create(ownerId: string, input: CreateAiTaskDto) {
     if (input.projectId) {
@@ -36,19 +33,11 @@ export class AiTasksService {
   }
 
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({
-      where: { ownerId },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: { id: true, type: true, status: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true },
-    });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({
-      where: { id, ownerId },
-      select: { id: true, type: true, status: true, input: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true },
-    });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, input: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
@@ -58,12 +47,7 @@ export class AiTasksService {
     if (!task) throw new NotFoundException("AI 任务不存在");
     return this.prisma.aITask.update({
       where: { id },
-      data: {
-        status,
-        ...(status === "RUNNING" ? { startedAt: new Date() } : { completedAt: new Date() }),
-        ...(output !== undefined ? { output: output as object } : {}),
-        ...(error ? { error: error.slice(0, 2000) } : {}),
-      },
+      data: { status, ...(status === "RUNNING" ? { startedAt: new Date() } : { completedAt: new Date() }), ...(output !== undefined ? { output: output as object } : {}), ...(error ? { error: error.slice(0, 2000) } : {}) },
     });
   }
 }
