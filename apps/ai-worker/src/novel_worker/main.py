@@ -33,7 +33,6 @@ redis: Redis | None = None
 worker_task: asyncio.Task | None = None
 
 async def report(task_id: str, status: str, output=None, error=None) -> dict:
-
     secret = os.getenv("AI_WORKER_SHARED_SECRET", "")
     api = os.getenv("API_INTERNAL_URL", "http://localhost:4000").rstrip("/")
     if not secret:
@@ -82,11 +81,15 @@ async def process_message(message_id: str, fields: dict) -> bool:
 
         try:
             result = await generate(payload)
-            await report(payload.taskId, "COMPLETED", output=result)
         except Exception as exc:
             # Avoid leaking provider URLs, response bodies, or other exception details.
             logger.error("AI task %s failed (%s)", payload.taskId, type(exc).__name__)
             await report(payload.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
+            return True
+
+        # Keep completion callback failures distinct from provider failures.
+        # If persistence is unavailable, leave the stream entry pending for recovery.
+        await report(payload.taskId, "COMPLETED", output=result)
         return True
     finally:
         await release_task_lock(payload.taskId, token)
