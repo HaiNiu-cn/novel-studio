@@ -36,7 +36,8 @@
 
 - User model API keys are encrypted at rest with AES-256-GCM using a dedicated 32-byte `MODEL_SECRET_ENCRYPTION_KEY`; keep this key in a secret manager and back it up separately from the database.
 - Model configuration responses never return API keys. Rotate a provider key by submitting a replacement key.
-- In production, model endpoints must use public HTTPS. Local model access must go through the explicitly authorized Local Bridge rather than arbitrary cloud-side requests to private network addresses.
+- In production, model endpoints must use public HTTPS. The API validates all DNS A/AAAA answers when a model URL is created or updated, and the Worker repeats the check immediately before making a provider request. Any private, loopback, link-local, reserved, multicast, or otherwise non-global answer is rejected. Local model access must go through the explicitly authorized Local Bridge rather than arbitrary cloud-side requests to private network addresses.
+- DNS validation alone cannot eliminate DNS rebinding or resolution-to-connection races. Production deployments must enforce outbound network policies/firewall rules that block loopback, private, link-local, multicast, reserved, and cloud metadata destinations, including IPv4 and IPv6.
 - The current queue payload contains a transient decrypted provider key in Redis while a task is waiting or executing. Redis must be private, authenticated, encrypted in transit where supported, and inaccessible from the public internet. A future hardening step should replace this with short-lived worker-scoped credential retrieval.
 - The worker callback is protected by a separate high-entropy `AI_WORKER_SHARED_SECRET`. Rotate it if a worker host or environment is compromised.
 - Do not log prompt bodies, manuscript context, provider keys, authorization headers, or raw provider error bodies.
