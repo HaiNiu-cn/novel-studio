@@ -27,6 +27,30 @@ type ChapterVersion = {
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 
 const SAVE_DELAY_MS = 1200;
+const EDITOR_HTML_TAG = /<\\/?(?:p|h[1-6]|ul|ol|li|blockquote|pre|strong|em|s|code|br|hr)\\b[^>]*>/i;
+
+function toEditorHtml(content: string): string {
+  if (!content) return "";
+  if (EDITOR_HTML_TAG.test(content)) return content;
+  const escaped = content
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\r?\\n/g, "<br>");
+  return `<p>${escaped}</p>`;
+}
+
+function toPlainText(content: string): string {
+  if (!EDITOR_HTML_TAG.test(content)) return content;
+  return content
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
 
 export function ChapterWorkspace({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -68,7 +92,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!editor || !selected) return;
-    editor.commands.setContent(selected.content || "", { emitUpdate: false });
+    editor.commands.setContent(toEditorHtml(selected.content || ""), { emitUpdate: false });
     setPlainText(editor.getText());
   }, [editor, selected?.id]);
 
@@ -90,7 +114,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
     setSelected(fullChapter);
     setTitle(fullChapter.title);
     setContent(fullChapter.content);
-    setPlainText(fullChapter.content.replace(/<[^>]*>/g, " "));
+    setPlainText(toPlainText(fullChapter.content));
     editRevision.current = 0;
     setDirty(false);
     setSaveState("saved");
@@ -212,8 +236,8 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
       setSelected(restored);
       setTitle(restored.title);
       setContent(restored.content);
-      editor?.commands.setContent(restored.content || "", { emitUpdate: false });
-      setPlainText(editor?.getText() ?? restored.content.replace(/<[^>]*>/g, " "));
+      editor?.commands.setContent(toEditorHtml(restored.content || ""), { emitUpdate: false });
+      setPlainText(editor?.getText() ?? toPlainText(restored.content));
       editRevision.current = 0;
       setDirty(false);
       setSaveState("saved");
