@@ -24,11 +24,9 @@ export class AuthService {
     try {
       user = await this.prisma.user.create({
         data: { email, passwordHash, displayName: input.displayName?.trim() || null },
-        select: { id: true, email: true, displayName: true, createdAt: true },
+        select: { id: true, email: true, displayName: true, tokenVersion: true, createdAt: true },
       });
     } catch (error) {
-      // The pre-check improves the common response, but the unique index is
-      // authoritative when two registration requests race.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ConflictException("该邮箱已注册");
       }
@@ -38,8 +36,6 @@ export class AuthService {
   }
 
   async login(input: LoginDto) {
-    // bcrypt only incorporates the first 72 UTF-8 bytes. Reject longer input
-    // rather than allowing distinct passwords to compare as the same value.
     if (Buffer.byteLength(input.password, "utf8") > 72) {
       throw new UnauthorizedException("邮箱或密码错误");
     }
@@ -53,17 +49,41 @@ export class AuthService {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      tokenVersion: user.tokenVersion,
       createdAt: user.createdAt,
     });
   }
 
-  private async issueToken(user: { id: string; email: string; displayName: string | null; createdAt: Date }) {
-    const accessToken = await this.jwt.signAsync({ sub: user.id, email: user.email });
+  async logout(userId: string) {
+    await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    return { success: true };
+  }
+
+  private async issueToken(user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    tokenVersion: number;
+    createdAt: Date;
+  }) {
+    const accessToken = await this.jwt.signAsync({
+      sub: user.id,
+      email: user.email,
+      ver: user.tokenVersion,
+    });
     return {
       accessToken,
       tokenType: "Bearer",
       expiresIn: "15m",
-      user,
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        createdAt: user.createdAt,
+      },
     };
   }
 }
