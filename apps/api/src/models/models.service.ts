@@ -104,7 +104,10 @@ export class ModelsService {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
       if (!existing) throw new NotFoundException("模型配置不存在");
-      if (input.isDefault) await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
+      if (input.isDefault) {
+        await this.lockOwnerForDefaultChange(tx, ownerId);
+        await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
+      }
       return tx.modelConfig.update({
         where: { id },
         data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
