@@ -11,7 +11,7 @@ export class AiTasksService implements OnModuleDestroy {
   constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
 
   async onModuleDestroy() {
-    await this.redis.quit();
+    this.redis.disconnect();
   }
 
   async create(ownerId: string, input: CreateAiTaskDto) {
@@ -62,4 +62,4 @@ export class AiTasksService implements OnModuleDestroy {
     // move a completed or failed task backwards or overwrite its result.
     return { ...task, transitionApplied: result.count === 1 };
   }
-}}
+}
