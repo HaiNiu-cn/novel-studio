@@ -54,6 +54,7 @@ All chapter routes require authentication and are nested under an owned, non-del
 - `GET /api/projects/:projectId/chapters/:chapterId` — fetch chapter content.
 - `PATCH /api/projects/:projectId/chapters/:chapterId` — update chapter content with optimistic concurrency.
 - `GET /api/projects/:projectId/chapters/:chapterId/versions` — list saved prior versions.
+- `POST /api/projects/:projectId/chapters/:chapterId/versions/:version/restore` — restore a prior version while preserving the current content as a new history snapshot.
 
 Concurrent chapter creation is serialized by locking the parent project row while allocating the next sort order. Chapter updates lock the same parent row, so a project soft-delete cannot race a chapter write.
 
@@ -65,7 +66,9 @@ Update body requires the version the client last read:
 
 A successful update increments the current chapter version and stores the previous title/content as a `ChapterVersion` snapshot in the same database transaction. If the supplied version is stale, the API returns 409 Conflict. This prevents silent overwrites when multiple tabs or clients edit the same chapter.
 
-Word count is currently a count of non-whitespace Unicode code points; it is a lightweight display metric, not a publishing/typography count.
+Chapter content is stored as Tiptap HTML. Word count strips markup and common HTML entities, then counts non-whitespace Unicode code points; it is a lightweight display metric, not a publishing/typography count.
+
+Restoring a version requires `{ "expectedVersion": 3 }`. The API locks the owned project, checks the current version, snapshots the current chapter, restores the selected historical content, and increments the chapter version in one transaction. A stale expectedVersion returns 409.
 
 ## Model configurations
 
