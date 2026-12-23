@@ -27,7 +27,7 @@ type ChapterVersion = {
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 
 const SAVE_DELAY_MS = 1200;
-const EDITOR_HTML_TAG = /<\\/?(?:p|h[1-6]|ul|ol|li|blockquote|pre|strong|em|s|code|br|hr)\\b[^>]*>/i;
+const EDITOR_HTML_TAG = /<\/?(?:p|h[1-6]|ul|ol|li|blockquote|pre|strong|em|s|code|br|hr)\b[^>]*>/i;
 
 function toEditorHtml(content: string): string {
   if (!content) return "";
@@ -36,7 +36,7 @@ function toEditorHtml(content: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/\\r?\\n/g, "<br>");
+    .replace(/\r?\n/g, "<br>");
   return `<p>${escaped}</p>`;
 }
 
