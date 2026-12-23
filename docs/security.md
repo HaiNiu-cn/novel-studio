@@ -4,7 +4,8 @@
 
 - Never commit `.env`, API keys, model credentials, access tokens, private keys, or user manuscripts.
 - Use `.env.example` for variable names and non-secret placeholders only.
-- Set a unique, high-entropy `JWT_ACCESS_SECRET` in every deployed environment. The development fallback must never be used in production.
+- Production startup fails closed unless JWT and worker secrets are at least 32 bytes, the AES-256-GCM key is valid base64 encoding of exactly 32 bytes, database and Redis URLs use supported schemes, and WEB_ORIGIN contains explicit HTTPS origins without wildcards or paths.
+- Configure a unique, high-entropy `JWT_ACCESS_SECRET` in every deployed environment. The development fallback must never be used in production.
 - Use unique database and object-storage credentials outside local development.
 - Terminate TLS at a trusted ingress or reverse proxy.
 
@@ -30,7 +31,6 @@
 - Validate upload type, size, ownership, and storage access policy.
 - Redact authorization headers, passwords, prompts, and manuscript content from logs.
 - Run dependency scanning, secret scanning, and security tests in CI.
-
 
 ## AI provider credentials and task execution
 
