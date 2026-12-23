@@ -27,10 +27,22 @@ export class AiTasksController {
   @Get("ai-tasks/:id")
   get(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.tasks.get(req.user.sub, id); }
 
+  @UseGuards(AuthGuard)
+  @Post("ai-tasks/:id/cancel")
+  cancel(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.tasks.cancel(req.user.sub, id);
+  }
+
   @Get("internal/ai-tasks/:id/payload")
   workerPayload(@Param("id") id: string, @Headers("x-worker-secret") supplied?: string) {
     this.assertWorkerSecret(supplied);
     return this.tasks.getWorkerPayload(id);
+  }
+
+  @Get("internal/ai-tasks/:id/status")
+  workerStatus(@Param("id") id: string, @Headers("x-worker-secret") supplied?: string) {
+    this.assertWorkerSecret(supplied);
+    return this.tasks.getWorkerStatus(id);
   }
 
   @Post("internal/ai-tasks/:id/status")

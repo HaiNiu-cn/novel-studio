@@ -8,9 +8,10 @@ All HTTP routes are prefixed with `/api`. JSON is used for request and response 
 
 - `POST /api/auth/register` — create an account.
 - `POST /api/auth/login` — authenticate with email and password.
+- `POST /api/auth/logout` — revoke all active access tokens for the authenticated account.
 - Protected endpoints require `Authorization: Bearer <accessToken>`.
-- Access tokens currently expire after 15 minutes. Refresh-token/session rotation is not implemented yet; clients must sign in again after expiry.
-- Passwords are hashed with bcryptjs and are never returned by API responses.
+- Access tokens expire after 15 minutes and include a per-user token version. The API checks that version against the user record on every authenticated request; logout increments it and invalidates all previously issued tokens. Legacy tokens without a version are treated as version 0 until their natural expiry.
+- Passwords are hashed with bcryptjs and are never returned by API responses. Passwords over 72 UTF-8 bytes are rejected to avoid bcrypt truncation collisions.
 - Registration is limited to 10 attempts per client IP/hour and 5 per normalized email/hour.
 - Login is limited to 40 attempts per client IP/15 minutes and 10 per normalized email/15 minutes.
 - Rate-limit counters are atomic Redis operations. Authentication fails closed with 503 if Redis is unavailable. Configure `TRUSTED_PROXY_CIDRS` only with exact ingress/reverse-proxy IPs or CIDRs so client IP extraction cannot be spoofed by arbitrary forwarded headers.
@@ -92,6 +93,7 @@ Setting or changing a user's default model configuration is serialized by lockin
 - `POST /api/ai-tasks` — enqueue a generation task.
 - `GET /api/ai-tasks` — list the latest 50 tasks owned by the current user.
 - `GET /api/ai-tasks/:id` — read one task and its output.
+- `POST /api/ai-tasks/:id/cancel` — cancel a queued or running task when generation output has not yet been persisted.
 
 Task body:
 
@@ -103,7 +105,9 @@ Supported types: `CONTINUE`, `EXPAND`, `REWRITE`, `POLISH`, `OUTLINE`, `CHARACTE
 
 The API stores task input in PostgreSQL and writes only an opaque task ID to the Redis Stream `novel-studio:ai-tasks`. Enqueue is atomic and capped at 10,000 outstanding stream entries; when the queue is full, the API marks the newly created task FAILED and returns 503. Successfully processed stream entries are acknowledged and deleted atomically, while dead-letter entries are capped at 10,000. The worker authenticates with `AI_WORKER_SHARED_SECRET` and retrieves the task payload from `GET /api/internal/ai-tasks/:id/payload`; this internal endpoint is not a client API and requires the worker secret in `x-worker-secret`. The payload contains the prompt, context, and decrypted provider credential and must only travel over private, TLS-protected service networking in production.
 
-The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports RUNNING/COMPLETED/FAILED through `POST /api/internal/ai-tasks/:id/status`, also protected by `AI_WORKER_SHARED_SECRET`. Terminal task states cannot be overwritten by stale queue deliveries. Missing task records are acknowledged as stale queue entries; a missing task payload/model configuration is marked FAILED, while transient internal API errors remain pending for retry. The worker persists successful generation output to the task row while the task is still RUNNING, then sends the terminal completion callback. If that callback fails, a retry receives the stored output and completes without another provider call. The queue remains at-least-once; a crash after provider generation but before this result-journal write can still cause a repeated provider call.
+The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports RUNNING/COMPLETED/FAILED through `POST /api/internal/ai-tasks/:id/status`, also protected by `AI_WORKER_SHARED_SECRET`. It polls `GET /api/internal/ai-tasks/:id/status` while a provider request is running. If the user cancels the task, the worker cancels its in-flight HTTP request and acknowledges the queue entry. Cancellation is best-effort: a provider may already have received or processed the request before the cancellation reaches the worker, so provider-side charges may still occur. Once output is persisted to PostgreSQL, cancellation is rejected to avoid discarding a completed result.
+
+Terminal task states cannot be overwritten by stale queue deliveries. Missing task records are acknowledged as stale queue entries; a missing task payload/model configuration is marked FAILED, while transient internal API errors remain pending for retry. The worker persists successful generation output to the task row while the task is still RUNNING, then sends the terminal completion callback. If that callback fails, a retry receives the stored output and completes without another provider call. The queue remains at-least-once; a crash after provider generation but before this result-journal write can still cause a repeated provider call.
 
 ## Health
 
