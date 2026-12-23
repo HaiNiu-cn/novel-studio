@@ -25,21 +25,17 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
     if (!response.ok) throw new Error(data.message || "作品加载失败");
     setProject(data);
     setChapters(data.chapters);
-    if (data.chapters.length) {
-      const first = data.chapters[0] as Chapter;
-      setSelected(first);
-      setTitle(first.title);
-      setContent(first.content);
-      const history = await fetch(`/api/projects/${projectId}/chapters/${first.id}/versions`);
-      if (history.ok) setVersions(await history.json());
-    }
+    if (data.chapters.length) await selectChapter(data.chapters[0] as Chapter);
   }
 
   async function selectChapter(chapter: Chapter) {
-    setSelected(chapter);
-    setTitle(chapter.title);
-    setContent(chapter.content);
     setError("");
+    const detail = await fetch(`/api/projects/${projectId}/chapters/${chapter.id}`, { cache: "no-store" });
+    if (!detail.ok) throw new Error("章节加载失败");
+    const fullChapter = await detail.json() as Chapter;
+    setSelected(fullChapter);
+    setTitle(fullChapter.title);
+    setContent(fullChapter.content);
     const response = await fetch(`/api/projects/${projectId}/chapters/${chapter.id}/versions`);
     if (response.ok) setVersions(await response.json());
   }
