@@ -12,6 +12,20 @@ permissions:
 jobs:
   node:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: novel_studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d novel_studio"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,7 +44,15 @@ jobs:
       - name: Validate Prisma schema
         run: pnpm --filter @novel-studio/api exec prisma validate --schema ../../database/schema.prisma
         env:
-          DATABASE_URL: postgresql://novel:novel@localhost:5432/novel_studio
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/novel_studio
+      - name: Apply database migrations
+        run: pnpm --filter @novel-studio/api db:migrate:deploy
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/novel_studio
+      - name: Verify migration status
+        run: pnpm --filter @novel-studio/api db:migrate:status
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/novel_studio
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
