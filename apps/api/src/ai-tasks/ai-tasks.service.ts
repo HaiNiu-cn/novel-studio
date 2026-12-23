@@ -60,6 +60,6 @@ export class AiTasksService implements OnModuleDestroy {
     if (!task) throw new NotFoundException("AI 任务不存在");
     // Terminal states are immutable: stale/reclaimed queue messages cannot
     // move a completed or failed task backwards or overwrite its result.
-    return { ...task, transitionApplied: result.count === 1 };
+    return { status: task.status, transitionApplied: result.count === 1 };
   }
 }
