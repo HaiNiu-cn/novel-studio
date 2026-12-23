@@ -21,7 +21,7 @@
 ### Generation pipeline
 
 - Add task progress events, cancellation, retry policy, and per-user quotas.
-- Add durable result journaling/provider idempotency to reduce duplicate model calls after worker crashes.
+- Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - Add provider connectivity tests, cost accounting, and model usage telemetry.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
 
