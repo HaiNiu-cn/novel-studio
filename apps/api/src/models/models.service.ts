@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { PrismaService } from "../prisma/prisma.service";
@@ -66,6 +67,13 @@ export class ModelsService {
     return url.toString().replace(/\/$/, "");
   }
 
+  private async lockOwnerForDefaultChange(tx: Prisma.TransactionClient, ownerId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException("用户不存在");
+  }
+
   list(ownerId: string) {
     return this.prisma.modelConfig.findMany({
       where: { ownerId },
@@ -77,7 +85,10 @@ export class ModelsService {
   async create(ownerId: string, input: CreateModelConfigDto) {
     const baseUrl = await this.validateBaseUrl(input.baseUrl);
     return this.prisma.$transaction(async (tx) => {
-      if (input.isDefault) await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
+      if (input.isDefault) {
+        await this.lockOwnerForDefaultChange(tx, ownerId);
+        await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
+      }
       return tx.modelConfig.create({
         data: { ownerId, name: input.name.trim(), provider: input.provider ?? "openai-compatible", baseUrl, model: input.model, encryptedApiKey: this.secrets.encrypt(input.apiKey), isDefault: input.isDefault ?? false },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
