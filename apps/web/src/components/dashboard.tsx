@@ -99,11 +99,14 @@ export function Dashboard() {
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowCreate(false)}>取消</button><button className="primary-button compact" disabled={busy}>{busy ? "创建中…" : "创建作品"}</button></div>
           </form>}
           {loading ? <p className="quiet">正在加载作品…</p> : projects.length === 0 ? <div className="empty-state"><div className="create-plus">＋</div><strong>还没有作品</strong><p>创建你的第一个项目，开始构建故事世界。</p><button className="small-button" onClick={() => setShowCreate(true)}>创建第一部作品</button></div> : <div className="project-grid">
-            {projects.map((project, index) => <Link className="project-card" href={`/projects/${project.id}`} key={project.id}>
-              <div className={`project-cover cover-${index % 3}`} />
-              <div className="project-title">{project.title}</div>
-              <div className="project-meta">{project.genre || "未设置题材"} · {project._count.chapters} 章 · {new Date(project.updatedAt).toLocaleDateString("zh-CN")}</div>
-            </Link>)}
+            {projects.map((project, index) => <div className="project-card-container" key={project.id}>
+              <Link className="project-card" href={`/projects/${project.id}`}>
+                <div className={`project-cover cover-${index % 3}`} />
+                <div className="project-title">{project.title}</div>
+                <div className="project-meta">{project.genre || "未设置题材"} · {project._count.chapters} 章 · {new Date(project.updatedAt).toLocaleDateString("zh-CN")}</div>
+              </Link>
+              <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
+            </div>)}
           </div>}
         </section>
         <section id="assistant">
