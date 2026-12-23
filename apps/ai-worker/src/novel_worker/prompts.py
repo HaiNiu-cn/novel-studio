@@ -13,8 +13,7 @@ def build_messages(task_type: str, prompt: str, context: str) -> list[dict[str, 
         "You are a professional fiction-development assistant. Follow the user's creative direction. "
         "Do not invent continuity facts that contradict the provided context. If context is absent, "
         "make reasonable creative choices and keep them internally consistent. Output the requested "
-        "creative material directly without prefatory commentary. "
-        + TASK_INSTRUCTIONS[task_type]
+        "creative material directly without prefatory commentary. " + TASK_INSTRUCTIONS[task_type]
     )
     user = f"User direction:\n{prompt}"
     if context.strip():
