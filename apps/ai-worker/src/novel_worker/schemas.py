@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 
 TaskType = Literal["CONTINUE", "EXPAND", "REWRITE", "POLISH", "OUTLINE", "CHARACTER", "WORLD_BUILD"]
 
@@ -14,8 +14,3 @@ class TaskPayload(BaseModel):
     prompt: str = Field(min_length=1, max_length=30000)
     context: str = Field(default="", max_length=30000)
     model: ModelSettings
-
-class WorkerStatus(BaseModel):
-    status: Literal["RUNNING", "COMPLETED", "FAILED"]
-    output: dict | None = None
-    error: str | None = None
