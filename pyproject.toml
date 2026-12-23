@@ -1,0 +1,18 @@
+[project]
+name = "novel-studio-services"
+version = "0.1.0"
+description = "AI worker and local model bridge for Novel Studio"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+worker = ["fastapi>=0.115", "uvicorn[standard]>=0.34", "pydantic>=2.10", "redis>=5.2"]
+bridge = ["websockets>=14", "pydantic>=2.10", "httpx>=0.28"]
+dev = ["pytest>=8.3", "ruff>=0.9", "mypy>=1.14"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
