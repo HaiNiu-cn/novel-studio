@@ -38,9 +38,16 @@ export class AiTasksService implements OnModuleDestroy {
   async getWorkerPayload(id: string) {
     const task = await this.prisma.aITask.findFirst({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
-      select: { id: true, ownerId: true, modelConfigId: true, type: true, input: true },
+      select: { id: true, ownerId: true, modelConfigId: true, type: true, input: true, output: true },
     });
-    if (!task || !task.modelConfigId) throw new NotFoundException("AI 任务不存在或已不可执行");
+    if (!task) throw new NotFoundException("AI 任务不存在或已不可执行");
+    // Persisted output is a durable result journal. Return it before requiring
+    // the model configuration so a retry can finish even if that config was
+    // subsequently removed.
+    if (task.output !== null) {
+      return { taskId: task.id, type: task.type, existingOutput: task.output };
+    }
+    if (!task.modelConfigId) throw new NotFoundException("AI 任务不存在或已不可执行");
     const input = task.input as { prompt?: unknown; context?: unknown };
     if (typeof input.prompt !== "string" || !input.prompt.trim()) {
       throw new NotFoundException("AI 任务输入不存在");
