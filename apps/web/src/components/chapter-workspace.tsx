@@ -313,12 +313,12 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
             </div>
             <div className="chapter-toolbar" role="toolbar" aria-label="文本格式">
               <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("bold") ?? false} onClick={() => editor?.chain().focus().toggleBold().run()}>B</button>
-              <button type="button" disabled={!editor} aria-pressed={editor?.isActive("italic") ?? false} onClick={() => editor?.chain().focus().toggleItalic().run()}><i>I</i></button>
-              <button type="button" disabled={!editor} aria-pressed={editor?.isActive("heading", { level: 2 }) ?? false} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>
-              <button type="button" disabled={!editor} aria-pressed={editor?.isActive("bulletList") ?? false} onClick={() => editor?.chain().focus().toggleBulletList().run()}>• 列表</button>
-              <button type="button" disabled={!editor} aria-pressed={editor?.isActive("orderedList") ?? false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 列表</button>
-              <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().undo().run()}>撤销</button>
-              <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().redo().run()}>重做</button>
+              <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("italic") ?? false} onClick={() => editor?.chain().focus().toggleItalic().run()}><i>I</i></button>
+              <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("heading", { level: 2 }) ?? false} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>
+              <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("bulletList") ?? false} onClick={() => editor?.chain().focus().toggleBulletList().run()}>• 列表</button>
+              <button type="button" disabled={!editor || busy} aria-pressed={editor?.isActive("orderedList") ?? false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 列表</button>
+              <button type="button" disabled={!editor || busy} onClick={() => editor?.chain().focus().undo().run()}>撤销</button>
+              <button type="button" disabled={!editor || busy} onClick={() => editor?.chain().focus().redo().run()}>重做</button>
             </div>
             <EditorContent editor={editor} />
             {error && <p className="form-error" role="alert">{error}</p>}
