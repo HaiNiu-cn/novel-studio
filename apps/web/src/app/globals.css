@@ -115,3 +115,28 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
   .chapter-sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
   .editor-main { padding: 32px 18px; }
 }
+
+
+/* Model settings and AI writing tools */
+.settings-shell { min-height: 100vh; }
+.settings-content { width: min(100% - 36px, 820px); margin: 52px auto 80px; }
+.settings-content h1 { margin-bottom: 8px; }
+.settings-card { background: #fff; border: 1px solid var(--line); border-radius: 13px; padding: 22px; margin-top: 18px; }
+.settings-card h2 { font-size: 15px; margin: 0 0 18px; }
+.settings-form { display: grid; gap: 14px; }
+.settings-form label { display: grid; gap: 7px; color: #625c53; font-size: 12px; }
+.settings-form input:not([type="checkbox"]) { width: 100%; border: 1px solid #ded8ce; border-radius: 8px; padding: 11px 12px; outline: 0; }
+.settings-form input:focus { border-color: #9b8062; }
+.settings-form .checkbox-label { display: flex; align-items: center; gap: 8px; }
+.model-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 0; border-top: 1px solid #eeeae3; }
+.model-row p, .model-row small { display: block; margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.model-default { border-radius: 20px; padding: 5px 9px; background: #edf2e9; color: #526b4b; font-size: 10px; white-space: nowrap; }
+.form-success { color: #456b45; background: #edf5eb; border-radius: 7px; padding: 10px 12px; font-size: 12px; }
+.ai-tools-panel { margin-top: 30px; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 18px; }
+.ai-tools-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+.ai-tools-heading h3 { margin: 5px 0 0; font-size: 14px; }
+.ai-tools-panel textarea { width: 100%; border: 1px solid #e3ded5; border-radius: 8px; padding: 10px; resize: vertical; outline: 0; font: inherit; font-size: 12px; }
+.ai-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 11px; }
+.ai-result { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.ai-result-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.ai-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.9 Georgia, "Times New Roman", serif; color: #403b34; margin: 12px 0 0; }
