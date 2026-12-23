@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { CreateProjectDto } from "./dto/create-project.dto";
 import { UpdateProjectDto } from "./dto/update-project.dto";
@@ -17,6 +17,13 @@ export class ProjectsController {
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() body: CreateProjectDto) {
     return this.projects.create(request.user.sub, body);
+  }
+
+  @Get(":projectId/export")
+  @Header("Content-Type", "text/markdown; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="novel-studio-export.md"')
+  exportMarkdown(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string) {
+    return this.projects.exportMarkdown(request.user.sub, projectId);
   }
 
   @Get(":projectId")

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { renderProjectMarkdown } from "./markdown-export";
 import { CreateProjectDto } from "./dto/create-project.dto";
 import { UpdateProjectDto } from "./dto/update-project.dto";
 
@@ -33,6 +34,24 @@ export class ProjectsService {
     });
     if (!project) throw new NotFoundException("作品不存在");
     return project;
+  }
+
+  async exportMarkdown(ownerId: string, projectId: string) {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId, status: { not: "DELETED" } },
+      select: {
+        title: true,
+        description: true,
+        genre: true,
+        createdAt: true,
+        chapters: {
+          orderBy: { sortOrder: "asc" },
+          select: { title: true, content: true, wordCount: true, sortOrder: true },
+        },
+      },
+    });
+    if (!project) throw new NotFoundException("作品不存在");
+    return renderProjectMarkdown(project);
   }
 
   create(ownerId: string, input: CreateProjectDto) {
