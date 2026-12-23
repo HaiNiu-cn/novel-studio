@@ -26,7 +26,7 @@ Requirements: Node.js 20+, pnpm 10+, and Docker Compose.
 6. Start the API: `pnpm --filter @novel-studio/api dev`.
 7. In another terminal, start the web app: `pnpm --filter @novel-studio/web dev`.
 
-The web app is served at http://localhost:3000. The API health endpoint is http://localhost:4000/api/health.
+The web app is served at http://localhost:3000. The API health endpoint is http://localhost:4000/api/health. The Next.js server-side API proxy uses `API_INTERNAL_URL` (default `http://localhost:4000`) to reach the NestJS API; keep this as a server-only variable, not a `NEXT_PUBLIC_` value.
 
 ## API slice
 
@@ -36,7 +36,7 @@ Before a public production launch, implement refresh-token rotation, account rec
 
 ## Development status
 
-The platform foundation and first account/project API slice are under active development. Chapter editing, AI tasks, model configuration, and the local bridge are follow-up milestones.
+The platform foundation now includes account registration/login, project CRUD, and a chapter writing workspace with optimistic version history. AI tasks, model configuration, and the local bridge are follow-up milestones.
 
 ## Security
 
