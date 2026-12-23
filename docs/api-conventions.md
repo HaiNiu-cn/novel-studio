@@ -46,3 +46,23 @@ Project deletion is soft deletion (`status = DELETED`). A project belonging to a
 ## Error behavior
 
 NestJS standard HTTP errors are returned. Validation errors use 400, unauthenticated requests use 401, missing or inaccessible resources use 404, and duplicate email registration uses 409.
+
+
+## Chapters
+
+All chapter routes require authentication and are nested under an owned project.
+
+- `GET /api/projects/:projectId/chapters` — list chapter summaries.
+- `POST /api/projects/:projectId/chapters` — create a chapter.
+- `GET /api/projects/:projectId/chapters/:chapterId` — fetch chapter content.
+- `PATCH /api/projects/:projectId/chapters/:chapterId` — update chapter content with optimistic concurrency.
+- `GET /api/projects/:projectId/chapters/:chapterId/versions` — list saved prior versions.
+
+Update body requires the version the client last read:
+```json
+{ "expectedVersion": 1, "title": "Chapter One", "content": "The story begins..." }
+```
+
+A successful update increments the current chapter version and stores the previous title/content as a `ChapterVersion` snapshot in the same database transaction. If the supplied version is stale, the API returns 409 Conflict with the current version. This prevents silent overwrites when multiple tabs or clients edit the same chapter.
+
+Word count is currently a count of non-whitespace Unicode code points; it is a lightweight display metric, not a publishing/typography count.
