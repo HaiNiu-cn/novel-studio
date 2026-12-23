@@ -30,3 +30,14 @@
 - Validate upload type, size, ownership, and storage access policy.
 - Redact authorization headers, passwords, prompts, and manuscript content from logs.
 - Run dependency scanning, secret scanning, and security tests in CI.
+
+
+## AI provider credentials and task execution
+
+- User model API keys are encrypted at rest with AES-256-GCM using a dedicated 32-byte `MODEL_SECRET_ENCRYPTION_KEY`; keep this key in a secret manager and back it up separately from the database.
+- Model configuration responses never return API keys. Rotate a provider key by submitting a replacement key.
+- In production, model endpoints must use public HTTPS. Local model access must go through the explicitly authorized Local Bridge rather than arbitrary cloud-side requests to private network addresses.
+- The current queue payload contains a transient decrypted provider key in Redis while a task is waiting or executing. Redis must be private, authenticated, encrypted in transit where supported, and inaccessible from the public internet. A future hardening step should replace this with short-lived worker-scoped credential retrieval.
+- The worker callback is protected by a separate high-entropy `AI_WORKER_SHARED_SECRET`. Rotate it if a worker host or environment is compromised.
+- Do not log prompt bodies, manuscript context, provider keys, authorization headers, or raw provider error bodies.
+- Apply per-user quotas, task cancellation, retry/dead-letter handling, and provider spend limits before public multi-tenant launch.
