@@ -1,7 +1,7 @@
 import httpx
-
 from .prompts import build_messages
 from .schemas import TaskPayload
+
 
 async def generate(task: TaskPayload) -> dict:
     base = task.model.baseUrl.rstrip("/")
