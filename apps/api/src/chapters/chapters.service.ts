@@ -3,6 +3,19 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateChapterDto } from "./dto/create-chapter.dto";
 import { UpdateChapterDto } from "./dto/update-chapter.dto";
+import { RestoreChapterVersionDto } from "./dto/restore-chapter-version.dto";
+
+function countWords(content: string): number {
+  const plainText = content
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+  return Array.from(plainText.replace(/\s/g, "")).length;
+}
 
 @Injectable()
 export class ChaptersService {
@@ -53,7 +66,7 @@ export class ChaptersService {
           projectId,
           title: input.title.trim(),
           content,
-          wordCount: Array.from(content.replace(/\s/g, "")).length,
+          wordCount: countWords(content),
           sortOrder: (last?.sortOrder ?? 0) + 1,
         },
         select: { id: true, projectId: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
@@ -79,7 +92,7 @@ export class ChaptersService {
         where: { id: chapterId, projectId, version: input.expectedVersion },
         data: {
           ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-          ...(input.content !== undefined ? { content: input.content, wordCount: Array.from(nextContent.replace(/\s/g, "")).length } : {}),
+          ...(input.content !== undefined ? { content: input.content, wordCount: countWords(nextContent) } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           version: { increment: 1 },
         },
@@ -97,6 +110,59 @@ export class ChaptersService {
           wordCount: current.wordCount,
         },
       });
+
+      return tx.chapter.findUniqueOrThrow({
+        where: { id: chapterId },
+        select: { id: true, projectId: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true },
+      });
+    });
+  }
+
+  async restore(
+    ownerId: string,
+    projectId: string,
+    chapterId: string,
+    targetVersion: number,
+    input: RestoreChapterVersionDto,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOwnedProject(tx, ownerId, projectId);
+      const current = await tx.chapter.findFirst({ where: { id: chapterId, projectId } });
+      if (!current) throw new NotFoundException("章节不存在");
+      if (current.version !== input.expectedVersion) {
+        throw new ConflictException({
+          message: "章节已被其他操作修改，请刷新后重试",
+          expectedVersion: input.expectedVersion,
+          currentVersion: current.version,
+        });
+      }
+
+      const target = await tx.chapterVersion.findFirst({
+        where: { chapterId, version: targetVersion },
+        select: { title: true, content: true, wordCount: true },
+      });
+      if (!target) throw new NotFoundException("历史版本不存在");
+
+      await tx.chapterVersion.create({
+        data: {
+          chapterId: current.id,
+          version: current.version,
+          title: current.title,
+          content: current.content,
+          wordCount: current.wordCount,
+        },
+      });
+
+      const changed = await tx.chapter.updateMany({
+        where: { id: chapterId, projectId, version: input.expectedVersion },
+        data: {
+          title: target.title,
+          content: target.content,
+          wordCount: target.wordCount,
+          version: { increment: 1 },
+        },
+      });
+      if (changed.count !== 1) throw new ConflictException("章节版本冲突，请刷新后重试");
 
       return tx.chapter.findUniqueOrThrow({
         where: { id: chapterId },
