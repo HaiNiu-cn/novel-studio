@@ -104,7 +104,8 @@ The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports R
 
 ## Health
 
-- `GET /api/health` — liveness endpoint; does not expose secrets or infrastructure details.
+- `GET /api/health/live` — liveness endpoint; confirms the API process is responding without depending on external services.
+- `GET /api/health` — readiness endpoint; checks PostgreSQL and Redis and returns 503 if either dependency is unavailable. Responses expose only dependency status, never connection details or secrets.
 
 ## Error behavior
 
