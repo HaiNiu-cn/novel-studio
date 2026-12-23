@@ -33,7 +33,7 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 
 - Email/password registration and login with 15-minute JWT access tokens.
 - Redis-backed registration and login rate limits.
-- User-scoped project and chapter APIs, chapter version snapshots, optimistic concurrency, and serialized chapter creation.
+- User-scoped project and chapter APIs, Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
 - Encrypted model configuration using AES-256-GCM.
 - Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
 - Python worker for OpenAI-compatible non-streaming chat completions.
