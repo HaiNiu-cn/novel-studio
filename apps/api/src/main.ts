@@ -9,6 +9,8 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix("api");
+  const trustedProxies = process.env.TRUSTED_PROXY_CIDRS?.split(",").map((value) => value.trim()).filter(Boolean);
+  if (trustedProxies?.length) app.getHttpAdapter().getInstance().set("trust proxy", trustedProxies);
   const origins = process.env.WEB_ORIGIN?.split(",").map((origin) => origin.trim()).filter(Boolean)
     ?? ["http://localhost:3000"];
   app.enableCors({ origin: origins, credentials: true });
