@@ -39,10 +39,14 @@ async def validate_provider_url(raw_url: str) -> str:
 
 
 async def generate(task: TaskPayload) -> dict:
-    base = await validate_provider_url(task.model.baseUrl)
+    if task.model is None or task.prompt is None:
+        raise ValueError("Task is missing model settings or prompt")
+    model = task.model
+    prompt = task.prompt
+    base = await validate_provider_url(model.baseUrl)
     url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
-    headers = {"Authorization": f"Bearer {task.model.apiKey}", "Content-Type": "application/json"}
-    body = {"model": task.model.model, "messages": build_messages(task.type, task.prompt, task.context), "temperature": 0.75, "stream": False}
+    headers = {"Authorization": f"Bearer {model.apiKey}", "Content-Type": "application/json"}
+    body = {"model": model.model, "messages": build_messages(task.type, prompt, task.context), "temperature": 0.75, "stream": False}
     async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=15.0), trust_env=False) as client:
         response = await client.post(url, headers=headers, json=body)
         response.raise_for_status()
@@ -50,4 +54,4 @@ async def generate(task: TaskPayload) -> dict:
     choices = data.get("choices") or []
     if not choices or not choices[0].get("message", {}).get("content"):
         raise ValueError("模型服务未返回有效文本")
-    return {"text": choices[0]["message"]["content"], "model": data.get("model", task.model.model), "usage": data.get("usage", {})}
+    return {"text": choices[0]["message"]["content"], "model": data.get("model", model.model), "usage": data.get("usage", {})}
