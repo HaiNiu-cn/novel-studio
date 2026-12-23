@@ -7,6 +7,7 @@ import { AuthService } from "./auth.service";
 @Module({
   imports: [
     JwtModule.register({
+      // Production startup validates this value before Nest creates the application.
       secret: process.env.JWT_ACCESS_SECRET ?? "development-only-change-this-secret",
       signOptions: { expiresIn: "15m" },
     }),
