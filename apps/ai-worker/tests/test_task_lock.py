@@ -1,6 +1,9 @@
 import asyncio
 import json
 
+import httpx
+import pytest
+
 from novel_worker import main
 
 
@@ -85,4 +88,28 @@ def test_terminal_task_is_not_generated_again(monkeypatch):
     should_ack = asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
 
     assert should_ack is True
+    assert fake.eval_call is not None
+
+
+def test_completion_callback_failure_is_not_misreported_as_provider_failure(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+    statuses = []
+
+    async def report_with_failed_completion(_task_id, status, **kwargs):
+        statuses.append(status)
+        if status == "COMPLETED":
+            raise httpx.ConnectError("API unavailable")
+        return {"status": status}
+
+    async def generated_result(_payload):
+        return {"text": "generated"}
+
+    monkeypatch.setattr(main, "report", report_with_failed_completion)
+    monkeypatch.setattr(main, "generate", generated_result)
+
+    with pytest.raises(httpx.ConnectError):
+        asyncio.run(main.process_message("message-1", {"payload": task_payload()}))
+
+    assert statuses == ["RUNNING", "COMPLETED"]
     assert fake.eval_call is not None
