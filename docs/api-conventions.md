@@ -35,6 +35,7 @@ All project routes require authentication. Ownership is enforced in the database
 - `GET /api/projects` — list the current user's non-deleted projects.
 - `POST /api/projects` — create a project.
 - `GET /api/projects/:projectId` — get one project and its chapter summaries.
+- `GET /api/projects/:projectId/export` — download the complete project as a UTF-8 Markdown file, including ordered chapters and converted editor formatting.
 - `PATCH /api/projects/:projectId` — update title, description, genre, or status.
 - `DELETE /api/projects/:projectId` — soft-delete a project.
 
@@ -44,7 +45,7 @@ Create body:
 { "title": "A New Story", "description": "Optional premise", "genre": "Fantasy" }
 ```
 
-Project deletion is soft deletion (`status = DELETED`). A project belonging to another account is reported as not found.
+Project deletion is soft deletion (`status = DELETED`). A project belonging to another account is reported as not found. Export applies the same ownership and non-deleted-project checks as project reads.
 
 ## Chapters
 
