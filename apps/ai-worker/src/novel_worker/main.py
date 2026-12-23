@@ -81,7 +81,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
 
         try:
             result = await generate(payload)
-        except Exception as exc:
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             # Avoid leaking provider URLs, response bodies, or other exception details.
             logger.error("AI task %s failed (%s)", payload.taskId, type(exc).__name__)
             await report(payload.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
