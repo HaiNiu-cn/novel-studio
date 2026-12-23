@@ -1,0 +1,52 @@
+name: Bootstrap initial Prisma migration
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prisma-migration-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  generate-migration:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate initial migration from the checked-in Prisma schema
+        run: |
+          mkdir -p database/migrations/20261223000000_initial
+          pnpm --filter @novel-studio/api exec prisma migrate diff --from-empty --to-schema-datamodel ../../database/schema.prisma --script > database/migrations/20261223000000_initial/migration.sql
+          printf 'provider = "postgresql"\n' > database/migrations/migration_lock.toml
+          rm -f database/migrations/.gitkeep
+      - name: Commit generated migration
+        env:
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add database/migrations
+          if git diff --cached --quiet; then
+            echo "No migration changes to commit."
+            exit 0
+          fi
+          git commit -m "db: add initial Prisma migration"
+          git fetch origin "$BRANCH_NAME"
+          git rebase "origin/$BRANCH_NAME"
+          git push origin "HEAD:$BRANCH_NAME"
