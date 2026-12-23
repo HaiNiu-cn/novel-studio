@@ -152,3 +152,71 @@ def test_provider_dns_resolution_failure_marks_task_failed(monkeypatch):
 
     assert should_ack is True
     assert statuses == ["RUNNING", "FAILED"]
+
+
+def make_http_status_error(status_code: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", "http://api.internal/payload")
+    response = httpx.Response(status_code, request=request)
+    return httpx.HTTPStatusError("internal API error", request=request, response=response)
+
+
+def test_missing_model_payload_marks_task_failed_and_acknowledges(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+    statuses = []
+
+    async def report_status(_task_id, status, **kwargs):
+        statuses.append(status)
+        return {"status": status}
+
+    async def missing_payload(_task_id):
+        raise make_http_status_error(404)
+
+    async def unexpected_generate(_payload):
+        raise AssertionError("provider must not run when the model payload is missing")
+
+    monkeypatch.setattr(main, "report", report_status)
+    monkeypatch.setattr(main, "fetch_task_payload", missing_payload)
+    monkeypatch.setattr(main, "generate", unexpected_generate)
+
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
+
+    assert should_ack is True
+    assert statuses == ["RUNNING", "FAILED"]
+
+
+def test_temporary_payload_api_failure_stays_pending(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+
+    async def running_report(_task_id, status, **kwargs):
+        return {"status": status}
+
+    async def unavailable_payload(_task_id):
+        raise make_http_status_error(503)
+
+    monkeypatch.setattr(main, "report", running_report)
+    monkeypatch.setattr(main, "fetch_task_payload", unavailable_payload)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
+
+    assert fake.eval_call is not None
+
+
+def test_deleted_task_is_acknowledged_without_provider_call(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+
+    async def deleted_report(_task_id, status, **kwargs):
+        raise make_http_status_error(404)
+
+    async def unexpected_fetch(_task_id):
+        raise AssertionError("deleted task must not fetch payload")
+
+    monkeypatch.setattr(main, "report", deleted_report)
+    monkeypatch.setattr(main, "fetch_task_payload", unexpected_fetch)
+
+    should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
+
+    assert should_ack is True
