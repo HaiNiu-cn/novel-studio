@@ -1,45 +1,48 @@
 # API Conventions
 
-## General
+## Base URL and response behavior
 
-- Base path: `/api/v1`.
-- REST resources use plural nouns and JSON.
-- Publish an OpenAPI specification from the NestJS API.
-- Use DTO validation at every external boundary.
-- Use cursor pagination for potentially large collections.
-- Return UTC ISO-8601 timestamps.
-- Include `request_id` in responses and structured logs.
-
-## Response and errors
-
-Successful resource responses return a stable data envelope. Errors use a consistent shape with `code`, `message`, `request_id`, and optional field-level `details`. Do not expose stack traces, provider secrets, or internal prompts.
-
-Common status codes: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 missing resource, 409 concurrency conflict, 422 semantic validation failure, 429 quota/rate limit, and 500 unexpected server error.
+All HTTP routes are prefixed with `/api`. JSON is used for request and response bodies. DTO validation rejects unknown fields and transforms validated inputs. Timestamps are ISO-8601 strings.
 
 ## Authentication
 
-Use short-lived access tokens and rotating refresh tokens. Store refresh-token hashes, support revocation, and protect cookie-based sessions against CSRF where applicable. Never place secrets in URLs.
+- `POST /api/auth/register` — create an account.
+- `POST /api/auth/login` — authenticate with email and password.
+- Protected endpoints require `Authorization: Bearer <accessToken>`.
+- Access tokens currently expire after 15 minutes. A refresh-token/session rotation flow is not part of this slice yet; clients must sign in again after expiry.
+- Passwords are hashed with bcryptjs and are never returned by API responses.
 
-## Initial endpoint groups
+Registration body:
+```json
+{ "email": "writer@example.com", "password": "at-least-8-characters", "displayName": "Writer" }
+```
 
-- Auth: register, login, logout, refresh, current user.
-- Projects: list, create, read, update, archive, delete.
-- Chapters: list, create, read, update, reorder, delete, versions, restore.
-- Outlines: CRUD and reorder outline nodes.
-- Story data: entities, memories, and foreshadows.
-- AI tasks: create, read, list, stream events, cancel, retry, inspect steps/results.
-- Models: providers, configurations, connection test, available models, routing policy.
-- Bridge: device registration, list, revoke, health test, local model capabilities.
-- Exports: create export, inspect status, download artifact.
+Login body:
+```json
+{ "email": "writer@example.com", "password": "at-least-8-characters" }
+```
 
-## AI task lifecycle
+## Projects
 
-Canonical states:
+All project routes require authentication. Ownership is enforced in the database query; clients cannot select or override `ownerId`.
 
-`pending`, `queued`, `running`, `waiting_for_bridge`, `completed`, `failed`, `cancelled`, `retrying`.
+- `GET /api/projects` — list the current user's non-deleted projects.
+- `POST /api/projects` — create a project.
+- `GET /api/projects/:projectId` — get one project and its chapter summaries.
+- `PATCH /api/projects/:projectId` — update title, description, genre, or status.
+- `DELETE /api/projects/:projectId` — soft-delete a project.
 
-Task creation must be idempotent when an idempotency key is supplied. Progress events should be append-only and include task ID, event type, sequence, timestamp, and safe payload. The browser consumes events through SSE. Cancellation is cooperative and must be reflected in final task state.
+Create body:
+```json
+{ "title": "A New Story", "description": "Optional premise", "genre": "Fantasy" }
+```
 
-## Chapter concurrency
+Project deletion is soft deletion (`status = DELETED`). A project belonging to another account is reported as not found.
 
-Chapter updates must include `expected_version`. If it does not match the current version, return 409 with the current version identifier. Never silently overwrite a newer edit.
+## Health
+
+- `GET /api/health` — liveness endpoint; does not expose secrets or infrastructure details.
+
+## Error behavior
+
+NestJS standard HTTP errors are returned. Validation errors use 400, unauthenticated requests use 401, missing or inaccessible resources use 404, and duplicate email registration uses 409.

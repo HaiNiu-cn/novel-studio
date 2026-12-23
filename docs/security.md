@@ -1,41 +1,32 @@
-# Security and Privacy
+# Security
 
-## Secrets
+## Secrets and configuration
 
-- Commit only `.env.example` with non-secret placeholders.
-- Ignore all real `.env*` files except explicitly approved templates.
-- Store API keys and provider credentials in a secret manager or encrypted credential store.
-- Never return credentials to the browser after creation.
-- Redact authorization headers, tokens, keys, and sensitive provider payloads from logs.
+- Never commit `.env`, API keys, model credentials, access tokens, private keys, or user manuscripts.
+- Use `.env.example` for variable names and non-secret placeholders only.
+- Set a unique, high-entropy `JWT_ACCESS_SECRET` in every deployed environment. The development fallback must never be used in production.
+- Use unique database and object-storage credentials outside local development.
+- Terminate TLS at a trusted ingress or reverse proxy.
 
-## Local Bridge security
+## Authentication and authorization
 
-- The bridge establishes an outbound TLS WebSocket connection to the cloud.
-- Pair devices using short-lived, single-use enrollment codes.
-- Bind each bridge identity to a user and allow immediate revocation.
-- Authenticate and authorize every message; use replay protection and sequence/request IDs.
-- Expose only explicit model discovery and inference operations.
-- Reject arbitrary shell execution, arbitrary URL fetching, path-based file operations, and plugin loading from untrusted sources.
-- Apply request size limits, timeouts, concurrency limits, and model allowlists.
-- Do not assume that a connected bridge may read or upload local manuscript files.
+- Passwords are hashed with bcrypt; never store or log plaintext passwords.
+- Access tokens are short-lived JWTs. Refresh-token rotation, account recovery, email verification, and rate limiting remain required before public production launch.
+- Every project query is scoped by the authenticated user's ID. Never trust an owner ID supplied by the client.
+- Return not-found for both missing and non-owned project identifiers to avoid disclosing resource existence.
 
-## Content privacy
+## Manuscript and local bridge boundaries
 
-- Do not upload local manuscript content unless the user explicitly requests cloud storage, synchronization, or a cloud inference operation requiring the content.
-- Clearly disclose which model endpoint receives prompt and context data.
-- Provide user-visible controls for export, deletion, and connected-device revocation.
-- Avoid retaining prompts and generated content in operational logs. Use metadata and redacted diagnostics by default.
+- Manuscript content is not uploaded by default. Cloud persistence, synchronization, and export behavior must be explicit and visible to the user.
+- The bridge initiates an outbound authenticated connection to the cloud.
+- The bridge exposes a narrow inference capability only; never accept arbitrary shell commands, arbitrary URL fetches, or arbitrary filesystem paths.
+- Installing or connecting a local model bridge does not grant it access to local manuscript files.
 
-## Application security
+## Operational controls before public launch
 
-- Enforce authorization at the resource level, not only in the UI.
-- Validate and normalize all external input.
-- Apply rate limits and quotas to authentication, generation, and export endpoints.
-- Use CSRF protection for cookie-authenticated mutations and secure cookie attributes.
-- Restrict CORS, set security headers, and use TLS in production.
-- Scan dependencies and containers; pin production dependencies and review license obligations.
-- Back up databases and test restore procedures.
-
-## Repository hygiene
-
-Do not commit credentials, private keys, user manuscripts, database dumps, logs, or local model files. Rotate any secret that is accidentally committed; deleting it from the latest commit is not sufficient.
+- Add login and registration rate limits and abuse monitoring.
+- Add refresh-token/session revocation and account recovery.
+- Add audit events for sensitive account, project, model, and bridge actions.
+- Validate upload type, size, ownership, and storage access policy.
+- Redact authorization headers, passwords, prompts, and manuscript content from logs.
+- Run dependency scanning, secret scanning, and security tests in CI.

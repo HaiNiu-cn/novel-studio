@@ -42,6 +42,7 @@ model Project {
   chapters    Chapter[]
 
   @@index([ownerId, updatedAt])
+  @@index([ownerId, status, updatedAt])
 }
 
 model Chapter {
