@@ -45,7 +45,7 @@ export function validateProductionEnvironment(): void {
   if (webOrigins.some((origin) => {
     try {
       const parsed = new URL(origin);
-      return parsed.protocol !== "https:" || parsed.origin !== origin || parsed.username !== "" || parsed.password !== "";
+      return parsed.protocol !== "https:" || parsed.hostname.includes("*") || parsed.origin !== origin || parsed.username !== "" || parsed.password !== "";
     } catch {
       return true;
     }
