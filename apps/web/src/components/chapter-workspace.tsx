@@ -74,7 +74,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
 
   async function loadVersions(chapterId: string) {
     const response = await fetch(`/api/projects/${projectId}/chapters/${chapterId}/versions`, { cache: "no-store" });
-    if (response.ok) setVersions(await response.json());
+    if (response.ok && activeChapterId.current === chapterId) setVersions(await response.json());
   }
 
   async function selectChapter(chapter: Chapter, force = false) {
