@@ -28,6 +28,16 @@ if redis.call("get", KEYS[1]) == ARGV[1] then
 end
 return 0
 """
+# There is currently one worker consumer group. ACK+XDEL is atomic so completed
+# entries do not accumulate indefinitely in the task stream.
+ACK_AND_DELETE_SCRIPT = """
+local acknowledged = redis.call("XACK", KEYS[1], ARGV[1], ARGV[2])
+if acknowledged == 1 then
+  return redis.call("XDEL", KEYS[1], ARGV[2])
+end
+return 0
+"""
+MAX_DEAD_LETTER_LENGTH = 10_000
 
 redis: Redis | None = None
 worker_task: asyncio.Task | None = None
@@ -82,12 +92,12 @@ async def release_task_lock(task_id: str, token: str):
 async def process_message(message_id: str, fields: dict) -> bool:
     raw = fields.get("payload")
     if not raw:
-        await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": "missing payload"})
+        await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": "missing payload"}, maxlen=MAX_DEAD_LETTER_LENGTH, approximate=True)
         return True
     try:
         message = TaskMessage.model_validate_json(raw)
     except ValidationError as exc:
-        await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": f"invalid payload: {type(exc).__name__}"})
+        await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": f"invalid payload: {type(exc).__name__}"}, maxlen=MAX_DEAD_LETTER_LENGTH, approximate=True)
         return True
 
     token = uuid.uuid4().hex
@@ -143,13 +153,18 @@ async def process_message(message_id: str, fields: dict) -> bool:
         await release_task_lock(message.taskId, token)
 
 
+async def acknowledge_message(message_id: str):
+    assert redis is not None
+    await redis.eval(ACK_AND_DELETE_SCRIPT, 1, STREAM, GROUP, message_id)
+
+
 async def handle_messages(messages):
     assert redis is not None
     for message_id, fields in messages:
         try:
             should_ack = await process_message(message_id, fields)
             if should_ack:
-                await redis.xack(STREAM, GROUP, message_id)
+                await acknowledge_message(message_id)
         except Exception:
             logger.exception("Unable to process message %s; leaving it pending", message_id)
 

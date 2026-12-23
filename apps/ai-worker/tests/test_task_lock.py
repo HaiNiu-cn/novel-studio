@@ -12,14 +12,19 @@ class FakeRedis:
     def __init__(self):
         self.set_call = None
         self.eval_call = None
+        self.xadd_call = None
 
     async def set(self, key, value, **kwargs):
         self.set_call = (key, value, kwargs)
         return "OK"
 
-    async def eval(self, script, numkeys, key, token):
-        self.eval_call = (script, numkeys, key, token)
+    async def eval(self, script, numkeys, *args):
+        self.eval_call = (script, numkeys, *args)
         return 1
+
+    async def xadd(self, stream, fields, **kwargs):
+        self.xadd_call = (stream, fields, kwargs)
+        return "1-0"
 
 
 def test_acquire_task_lock_uses_atomic_expiring_set(monkeypatch):
@@ -242,3 +247,33 @@ def test_deleted_task_is_acknowledged_without_provider_call(monkeypatch):
     should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
 
     assert should_ack is True
+
+
+
+def test_acknowledgement_atomically_removes_processed_stream_entry(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+
+    asyncio.run(main.acknowledge_message("message-1"))
+
+    assert fake.eval_call == (
+        main.ACK_AND_DELETE_SCRIPT,
+        1,
+        main.STREAM,
+        main.GROUP,
+        "message-1",
+    )
+
+
+def test_dead_letter_stream_has_a_bounded_retention_limit(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+
+    should_ack = asyncio.run(main.process_message("message-1", {}))
+
+    assert should_ack is True
+    assert fake.xadd_call == (
+        main.DEAD_LETTER,
+        {"messageId": "message-1", "reason": "missing payload"},
+        {"maxlen": main.MAX_DEAD_LETTER_LENGTH, "approximate": True},
+    )
