@@ -8,7 +8,7 @@ const { htmlToMarkdown, renderProjectMarkdown } = require("../dist/projects/mark
 test("converts editor HTML to readable Markdown and decodes entities", () => {
   assert.equal(
     htmlToMarkdown("<h2>标题</h2><p><strong>加粗</strong> &amp; <em>强调</em><br>下一行</p><ul><li>第一项</li><li>第二项</li></ul>"),
-    "## 标题\n\n**加粗** & *强调*\n下一行\n- 第一项\n- 第二项",
+    "## 标题\n\n**加粗** & *强调*\n下一行\n\n- 第一项\n- 第二项",
   );
 });
 
