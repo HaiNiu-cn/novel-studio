@@ -25,15 +25,31 @@ packages/         Shared TypeScript packages
 agents/           Agent definitions and orchestration
 workflows/        Stateful workflow specifications
 prompts/          Versioned prompt templates
-database/         Database migrations and seeds
+database/         Prisma schema and database migrations
 infra/            Local and deployment infrastructure
 docs/             Product and engineering documentation
 tests/            Cross-service and end-to-end tests
 ```
 
+## Local development
+
+Requirements: Node.js 20+, pnpm 10+, and Docker Compose.
+
+1. Install dependencies: `pnpm install`.
+2. Copy environment defaults: `cp .env.example .env` and replace local secrets/passwords.
+3. Start local infrastructure: `docker compose up -d postgres redis minio`.
+4. Generate the Prisma client: `pnpm --filter @novel-studio/api db:generate`.
+5. Apply the initial development schema: `pnpm --filter @novel-studio/api db:push`.
+6. Start the API: `pnpm --filter @novel-studio/api dev`.
+7. In another terminal, start the web app: `pnpm --filter @novel-studio/web dev`.
+
+The web app is served at http://localhost:3000. The API health endpoint is http://localhost:4000/api/health.
+
+For a first-time setup, `db:push` is convenient for local development. Production schema changes must use reviewed, committed migrations; do not use `db:push` as a production deployment mechanism.
+
 ## Development status
 
-This repository is at the foundation/documentation stage. The first milestone is the end-to-end MVP described in [docs/roadmap.md](docs/roadmap.md).
+The platform foundation is under active development. The first milestone establishes the web shell, API health endpoint, and initial relational schema. Authentication, project CRUD, chapter editing, AI tasks, and the local bridge will be implemented in subsequent vertical slices.
 
 ## Security
 
