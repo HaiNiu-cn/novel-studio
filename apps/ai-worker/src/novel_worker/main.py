@@ -20,11 +20,20 @@ DEAD_LETTER = "novel-studio:ai-tasks:dead-letter"
 GROUP = "novel-studio-workers"
 CONSUMER = os.getenv("WORKER_CONSUMER", f"worker-{uuid.uuid4().hex[:8]}")
 PENDING_IDLE_MS = 60_000
+TASK_LOCK_TTL_SECONDS = 300
+TASK_LOCK_PREFIX = "novel-studio:ai-task-lock"
+RELEASE_LOCK_SCRIPT = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+end
+return 0
+"""
 
 redis: Redis | None = None
 worker_task: asyncio.Task | None = None
 
-async def report(task_id: str, status: str, output=None, error=None):
+async def report(task_id: str, status: str, output=None, error=None) -> dict:
+
     secret = os.getenv("AI_WORKER_SHARED_SECRET", "")
     api = os.getenv("API_INTERNAL_URL", "http://localhost:4000").rstrip("/")
     if not secret:
@@ -36,33 +45,59 @@ async def report(task_id: str, status: str, output=None, error=None):
             json={"status": status, "output": output, "error": error},
         )
         response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {}
 
-async def process_message(message_id: str, fields: dict):
+async def acquire_task_lock(task_id: str, token: str) -> bool:
+    assert redis is not None
+    key = f"{TASK_LOCK_PREFIX}:{task_id}"
+    result = await redis.set(key, token, nx=True, ex=TASK_LOCK_TTL_SECONDS)
+    return result == "OK"
+
+async def release_task_lock(task_id: str, token: str):
+    assert redis is not None
+    key = f"{TASK_LOCK_PREFIX}:{task_id}"
+    await redis.eval(RELEASE_LOCK_SCRIPT, 1, key, token)
+
+async def process_message(message_id: str, fields: dict) -> bool:
     raw = fields.get("payload")
     if not raw:
         await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": "missing payload"})
-        return
+        return True
     try:
         payload = TaskPayload.model_validate_json(raw)
     except ValidationError as exc:
         await redis.xadd(DEAD_LETTER, {"messageId": message_id, "reason": f"invalid payload: {type(exc).__name__}"})
-        return
+        return True
 
-    await report(payload.taskId, "RUNNING")
+    token = uuid.uuid4().hex
+    if not await acquire_task_lock(payload.taskId, token):
+        logger.info("AI task %s is already being processed; leaving message pending", payload.taskId)
+        return False
+
     try:
-        result = await generate(payload)
-        await report(payload.taskId, "COMPLETED", output=result)
-    except Exception as exc:
-        logger.exception("AI task %s failed", payload.taskId)
-        # Never persist provider response bodies; they may contain sensitive data.
-        await report(payload.taskId, "FAILED", error=f"{type(exc).__name__}: {str(exc)[:500]}")
+        state = await report(payload.taskId, "RUNNING")
+        if state.get("status") in {"COMPLETED", "FAILED", "CANCELLED"}:
+            return True
+
+        try:
+            result = await generate(payload)
+            await report(payload.taskId, "COMPLETED", output=result)
+        except Exception as exc:
+            # Avoid leaking provider URLs, response bodies, or other exception details.
+            logger.error("AI task %s failed (%s)", payload.taskId, type(exc).__name__)
+            await report(payload.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
+        return True
+    finally:
+        await release_task_lock(payload.taskId, token)
 
 async def handle_messages(messages):
     assert redis is not None
     for message_id, fields in messages:
         try:
-            await process_message(message_id, fields)
-            await redis.xack(STREAM, GROUP, message_id)
+            should_ack = await process_message(message_id, fields)
+            if should_ack:
+                await redis.xack(STREAM, GROUP, message_id)
         except Exception:
             # Leave the entry pending. XAUTOCLAIM retries it after the idle threshold.
             logger.exception("Unable to process message %s; leaving it pending", message_id)
