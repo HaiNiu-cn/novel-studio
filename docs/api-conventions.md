@@ -9,15 +9,20 @@ All HTTP routes are prefixed with `/api`. JSON is used for request and response 
 - `POST /api/auth/register` — create an account.
 - `POST /api/auth/login` — authenticate with email and password.
 - Protected endpoints require `Authorization: Bearer <accessToken>`.
-- Access tokens currently expire after 15 minutes. A refresh-token/session rotation flow is not part of this slice yet; clients must sign in again after expiry.
+- Access tokens currently expire after 15 minutes. Refresh-token/session rotation is not implemented yet; clients must sign in again after expiry.
 - Passwords are hashed with bcryptjs and are never returned by API responses.
+- Registration is limited to 10 attempts per client IP/hour and 5 per normalized email/hour.
+- Login is limited to 40 attempts per client IP/15 minutes and 10 per normalized email/15 minutes.
+- Rate-limit counters are atomic Redis operations. Authentication fails closed with 503 if Redis is unavailable. Configure `TRUSTED_PROXY_CIDRS` only with exact ingress/reverse-proxy IPs or CIDRs so client IP extraction cannot be spoofed by arbitrary forwarded headers.
 
 Registration body:
+
 ```json
 { "email": "writer@example.com", "password": "at-least-8-characters", "displayName": "Writer" }
 ```
 
 Login body:
+
 ```json
 { "email": "writer@example.com", "password": "at-least-8-characters" }
 ```
@@ -33,24 +38,16 @@ All project routes require authentication. Ownership is enforced in the database
 - `DELETE /api/projects/:projectId` — soft-delete a project.
 
 Create body:
+
 ```json
 { "title": "A New Story", "description": "Optional premise", "genre": "Fantasy" }
 ```
 
 Project deletion is soft deletion (`status = DELETED`). A project belonging to another account is reported as not found.
 
-## Health
-
-- `GET /api/health` — liveness endpoint; does not expose secrets or infrastructure details.
-
-## Error behavior
-
-NestJS standard HTTP errors are returned. Validation errors use 400, unauthenticated requests use 401, missing or inaccessible resources use 404, and duplicate email registration uses 409.
-
-
 ## Chapters
 
-All chapter routes require authentication and are nested under an owned project.
+All chapter routes require authentication and are nested under an owned, non-deleted project.
 
 - `GET /api/projects/:projectId/chapters` — list chapter summaries.
 - `POST /api/projects/:projectId/chapters` — create a chapter.
@@ -58,15 +55,17 @@ All chapter routes require authentication and are nested under an owned project.
 - `PATCH /api/projects/:projectId/chapters/:chapterId` — update chapter content with optimistic concurrency.
 - `GET /api/projects/:projectId/chapters/:chapterId/versions` — list saved prior versions.
 
+Concurrent chapter creation is serialized by locking the parent project row while allocating the next sort order. Chapter updates lock the same parent row, so a project soft-delete cannot race a chapter write.
+
 Update body requires the version the client last read:
+
 ```json
 { "expectedVersion": 1, "title": "Chapter One", "content": "The story begins..." }
 ```
 
-A successful update increments the current chapter version and stores the previous title/content as a `ChapterVersion` snapshot in the same database transaction. If the supplied version is stale, the API returns 409 Conflict with the current version. This prevents silent overwrites when multiple tabs or clients edit the same chapter.
+A successful update increments the current chapter version and stores the previous title/content as a `ChapterVersion` snapshot in the same database transaction. If the supplied version is stale, the API returns 409 Conflict. This prevents silent overwrites when multiple tabs or clients edit the same chapter.
 
 Word count is currently a count of non-whitespace Unicode code points; it is a lightweight display metric, not a publishing/typography count.
-
 
 ## Model configurations
 
@@ -78,11 +77,12 @@ All model configuration routes require authentication. API keys are encrypted at
 - `DELETE /api/models/:id` — delete a model configuration.
 
 Create body:
+
 ```json
 { "name": "Primary model", "provider": "openai-compatible", "baseUrl": "https://api.example.com/v1", "model": "model-name", "apiKey": "secret-value", "isDefault": true }
 ```
 
-Set `MODEL_SECRET_ENCRYPTION_KEY` to a dedicated 32-byte base64 key. In production, model endpoints must use public HTTPS; local inference is intended to connect through the separately scoped Local Bridge.
+Set `MODEL_SECRET_ENCRYPTION_KEY` to a dedicated 32-byte base64 key. In production, model endpoints must use public HTTPS. The API resolves all DNS A/AAAA records on create/update, and the worker repeats public-IP validation immediately before provider requests. DNS checks do not eliminate DNS rebinding; enforce network egress restrictions independently. Local inference is intended to connect through the separately scoped Local Bridge, which is planned but not yet implemented.
 
 ## AI tasks
 
@@ -91,13 +91,24 @@ Set `MODEL_SECRET_ENCRYPTION_KEY` to a dedicated 32-byte base64 key. In producti
 - `GET /api/ai-tasks/:id` — read one task and its output.
 
 Task body:
+
 ```json
 { "type": "CONTINUE", "prompt": "Continue this scene in the same voice.", "context": "The protagonist has just entered the station.", "projectId": "project-id", "modelConfigId": "optional-model-config-id" }
 ```
 
 Supported types: `CONTINUE`, `EXPAND`, `REWRITE`, `POLISH`, `OUTLINE`, `CHARACTER`, and `WORLD_BUILD`. If no modelConfigId is supplied, the user's default model is used.
 
-The API writes tasks to the private Redis stream `novel-studio:ai-tasks`. The Python worker calls an OpenAI-compatible `/chat/completions` endpoint and reports state through an internal callback protected by `AI_WORKER_SHARED_SECRET`. The model API key is decrypted only when a task is enqueued and is transiently present in the private Redis stream; production Redis must be network-isolated and authenticated.
+The API stores task input in PostgreSQL and writes only an opaque task ID to the Redis Stream `novel-studio:ai-tasks`. The worker authenticates with `AI_WORKER_SHARED_SECRET` and retrieves the task payload from `GET /api/internal/ai-tasks/:id/payload`; this internal endpoint is not a client API and requires the worker secret in `x-worker-secret`. The payload contains the prompt, context, and decrypted provider credential and must only travel over private, TLS-protected service networking in production.
+
+The worker calls an OpenAI-compatible `/chat/completions` endpoint and reports RUNNING/COMPLETED/FAILED through `POST /api/internal/ai-tasks/:id/status`, also protected by `AI_WORKER_SHARED_SECRET`. Terminal task states cannot be overwritten by stale queue deliveries. The queue remains at-least-once; a crash after provider generation but before result persistence may still cause a repeated provider call.
+
+## Health
+
+- `GET /api/health` — liveness endpoint; does not expose secrets or infrastructure details.
+
+## Error behavior
+
+NestJS standard HTTP errors are returned. Validation errors use 400, unauthenticated requests use 401, missing or inaccessible resources use 404, duplicate email registration uses 409, rate-limit violations use 429, and unavailable authentication dependencies use 503.
 
 ## Worker deployment
 
