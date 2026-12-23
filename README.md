@@ -36,7 +36,7 @@ Before a public production launch, implement refresh-token rotation, account rec
 
 ## Development status
 
-The platform foundation now includes account registration/login, project CRUD, and a chapter writing workspace with optimistic version history. AI tasks, model configuration, and the local bridge are follow-up milestones.
+The platform foundation includes account registration/login, project CRUD, a chapter writing workspace with optimistic version history, encrypted model configuration, Redis-stream AI task dispatch, and a Python worker for OpenAI-compatible chat-completions providers. Local Bridge, persistent memory, outline/entity management, billing, and production hardening remain follow-up milestones.
 
 ## Security
 
@@ -45,3 +45,24 @@ Never commit `.env` files, API keys, model credentials, access tokens, private k
 ## License
 
 All rights reserved unless and until a license is explicitly added. Do not assume this repository grants permission to redistribute or commercially reuse its contents.
+
+
+## AI model setup
+
+1. Generate a dedicated 32-byte encryption key:
+   `python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"`
+2. Set `MODEL_SECRET_ENCRYPTION_KEY` and a separate random `AI_WORKER_SHARED_SECRET` in the API environment.
+3. Start Redis and the API.
+4. Start the worker from `apps/ai-worker` with `pip install -e .` and `uvicorn novel_worker.main:app --app-dir src --port 8000`.
+5. Sign in, create a model configuration through `POST /api/models`, then submit a task through `POST /api/ai-tasks`.
+
+The worker currently supports OpenAI-compatible non-streaming chat completions. Model credentials are encrypted at rest and are never included in model configuration API responses. They are transiently delivered through the private Redis stream for execution; secure Redis with network isolation and authentication before production use.
+
+## AI worker tests
+
+```bash
+cd apps/ai-worker
+pip install -e ".[dev]"
+pytest
+ruff check src tests
+```
