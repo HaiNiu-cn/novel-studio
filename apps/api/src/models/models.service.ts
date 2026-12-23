@@ -1,28 +1,67 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { PrismaService } from "../prisma/prisma.service";
 import { SecretService } from "../security/secret.service";
 import { CreateModelConfigDto } from "./dto/create-model-config.dto";
 import { UpdateModelConfigDto } from "./dto/update-model-config.dto";
 
+function isPublicAddress(address: string): boolean {
+  const version = isIP(address);
+  if (version === 4) {
+    const [a, b, c, d] = address.split(".").map(Number);
+    if ([a, b, c, d].some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    return !(
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && (b === 0 || b === 168)) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113) ||
+      (a === 255 && b === 255 && c === 255 && d === 255)
+    );
+  }
+  if (version !== 6 || address.includes("%") || address.startsWith("::ffff:")) return false;
+  const halves = address.toLowerCase().split("::");
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const expanded = [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  if (expanded.length !== 8) return false;
+  const first = Number.parseInt(expanded[0], 16);
+  const second = Number.parseInt(expanded[1], 16);
+  return first >= 0x2000 && first <= 0x3fff &&
+    !(first === 0x2001 && [0x0000, 0x0010, 0x0020, 0x0db8].includes(second)) &&
+    first !== 0x2002 && first !== 0x3fff;
+}
+
 @Injectable()
 export class ModelsService {
   constructor(private readonly prisma: PrismaService, private readonly secrets: SecretService) {}
 
-  private validateBaseUrl(raw: string) {
+  private async validateBaseUrl(raw: string): Promise<string> {
     let url: URL;
     try { url = new URL(raw); } catch { throw new BadRequestException("模型服务地址格式无效"); }
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new BadRequestException("模型服务地址必须是有效的 HTTP(S) URL，且不能包含凭据、查询参数或片段");
     }
-    const host = url.hostname.toLowerCase();
-    const ipVersion = isIP(host);
-    const privateIp = ipVersion === 4 && (
-      host.startsWith("10.") || host.startsWith("127.") || host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.startsWith("169.254.")
-    );
-    if (process.env.NODE_ENV === "production" && (url.protocol !== "https:" || host === "localhost" || host.endsWith(".local") || privateIp || host === "169.254.169.254" || host === "::1")) {
-      throw new BadRequestException("生产环境仅允许公网 HTTPS 模型服务地址；本地模型请使用 Local Bridge");
+    if (process.env.NODE_ENV === "production") {
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      if (url.protocol !== "https:" || host === "localhost" || host.endsWith(".localhost") ||
+          host.endsWith(".local") || host.endsWith(".internal")) {
+        throw new BadRequestException("生产环境仅允许公网 HTTPS 模型服务地址；本地模型请使用 Local Bridge");
+      }
+      try {
+        const addresses = isIP(host)
+          ? [{ address: host }]
+          : await lookup(host, { all: true, verbatim: true });
+        if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
+          throw new Error("non-public address");
+        }
+      } catch {
+        throw new BadRequestException("模型服务地址无法解析为安全的公网 IP");
+      }
     }
     return url.toString().replace(/\/$/, "");
   }
@@ -36,7 +75,7 @@ export class ModelsService {
   }
 
   async create(ownerId: string, input: CreateModelConfigDto) {
-    const baseUrl = this.validateBaseUrl(input.baseUrl);
+    const baseUrl = await this.validateBaseUrl(input.baseUrl);
     return this.prisma.$transaction(async (tx) => {
       if (input.isDefault) await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
       return tx.modelConfig.create({
@@ -47,13 +86,14 @@ export class ModelsService {
   }
 
   async update(ownerId: string, id: string, input: UpdateModelConfigDto) {
+    const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl) : undefined;
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
       if (!existing) throw new NotFoundException("模型配置不存在");
       if (input.isDefault) await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
       return tx.modelConfig.update({
         where: { id },
-        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(input.baseUrl !== undefined ? { baseUrl: this.validateBaseUrl(input.baseUrl) } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
+        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
