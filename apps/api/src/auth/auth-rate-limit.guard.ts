@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, OnModuleDestroy, ServiceUnavailableException, TooManyRequestsException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, Injectable, OnModuleDestroy, ServiceUnavailableException, HttpException, HttpStatus } from "@nestjs/common";
 import { createHmac } from "node:crypto";
 import Redis from "ioredis";
 import type { Request } from "express";
@@ -54,7 +54,7 @@ export class AuthRateLimitGuard implements CanActivate, OnModuleDestroy {
     }
 
     if (counts[0] > ipLimit || (counts.length > 1 && counts[1] > identityLimit)) {
-      throw new TooManyRequestsException("请求过于频繁，请稍后重试");
+      throw new HttpException("请求过于频繁，请稍后重试", HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
   }
