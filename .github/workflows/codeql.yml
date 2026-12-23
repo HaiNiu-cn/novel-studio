@@ -1,38 +1,36 @@
-name: CodeQL
+name: Security Scan
 
 on:
   push:
-    branches: [main, "security/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
     - cron: "23 5 * * 1"
 
 permissions:
-  actions: read
   contents: read
-  security-events: write
 
 concurrency:
-  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  group: security-scan-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
+  semgrep:
+    name: Semgrep SAST
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [javascript-typescript, python]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+      - name: Install Semgrep
+        run: pipx install semgrep
+      - name: Scan TypeScript and Python
+        run: semgrep scan --config p/default --error --sarif --output semgrep.sarif
+      - name: Upload SARIF report
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: actions/upload-artifact@v4
         with:
-          languages: ${{ matrix.language }}
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+          name: semgrep-sarif
+          path: semgrep.sarif
+          if-no-files-found: ignore
+          retention-days: 14
