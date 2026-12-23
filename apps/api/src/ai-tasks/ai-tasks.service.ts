@@ -58,9 +58,6 @@ export class AiTasksService implements OnModuleDestroy {
       select: { id: true, ownerId: true, modelConfigId: true, type: true, input: true, output: true },
     });
     if (!task) throw new NotFoundException("AI 任务不存在或已不可执行");
-    // Persisted output is a durable result journal. Return it before requiring
-    // the model configuration so a retry can finish even if that config was
-    // subsequently removed.
     if (task.output !== null) {
       return { taskId: task.id, type: task.type, existingOutput: task.output };
     }
@@ -77,6 +74,25 @@ export class AiTasksService implements OnModuleDestroy {
       context: typeof input.context === "string" ? input.context : "",
       model: { baseUrl: model.baseUrl, model: model.model, apiKey: model.apiKey },
     };
+  }
+
+  async getWorkerStatus(id: string) {
+    const task = await this.prisma.aITask.findUnique({ where: { id }, select: { status: true } });
+    if (!task) throw new NotFoundException("AI 任务不存在");
+    return { status: task.status };
+  }
+
+  async cancel(ownerId: string, id: string) {
+    const result = await this.prisma.aITask.updateMany({
+      where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: null },
+      data: { status: "CANCELLED", error: "用户已取消任务", completedAt: new Date() },
+    });
+    const task = await this.prisma.aITask.findFirst({
+      where: { id, ownerId },
+      select: { id: true, status: true },
+    });
+    if (!task) throw new NotFoundException("AI 任务不存在");
+    return { id: task.id, status: task.status, cancelled: result.count === 1 };
   }
 
   list(ownerId: string) {
