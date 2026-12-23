@@ -45,7 +45,7 @@ def worker_headers() -> dict[str, str]:
 
 
 async def report(task_id: str, status: str, output=None, error=None) -> dict:
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         response = await client.post(
             f"{internal_api_url()}/api/internal/ai-tasks/{task_id}/status",
             headers=worker_headers(),
@@ -105,7 +105,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
         payload = await fetch_task_payload(message.taskId)
         try:
             result = await generate(payload)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
             await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
             return True
