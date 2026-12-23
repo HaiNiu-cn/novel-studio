@@ -4,6 +4,10 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
+  if (process.env.NODE_ENV === "production" && !process.env.JWT_ACCESS_SECRET) {
+    throw new Error("JWT_ACCESS_SECRET must be configured in production");
+  }
+
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix("api");
   app.enableCors({ origin: process.env.WEB_ORIGIN?.split(",") ?? ["http://localhost:3000"], credentials: true });
