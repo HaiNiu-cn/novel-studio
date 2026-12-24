@@ -60,7 +60,7 @@ export class AuthService {
       void this.securityAlerts?.emit("AUTH_LOGIN_FAILED", {
         ipAddress: metadata.ipAddress ?? null,
         emailFingerprint: createHash("sha256").update(email).digest("hex").slice(0, 16),
-      });
+      }, false);
       throw new UnauthorizedException("邮箱或密码错误");
     }
     return this.issueToken({
