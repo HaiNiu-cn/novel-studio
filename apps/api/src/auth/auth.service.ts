@@ -104,7 +104,7 @@ export class AuthService {
       });
       return nextSession.id;
     });
-    if (!rotated) throw new UnauthorizedException("刷新凭据已被使用，请重新登录");
+    if (!rotated) throw new ConflictException("会话刷新正在处理，请重试");
     const accessToken = await this.signAccessToken(session.user, rotated);
     return {
       accessToken, refreshToken: nextToken, tokenType: "Bearer", expiresIn: "15m",
