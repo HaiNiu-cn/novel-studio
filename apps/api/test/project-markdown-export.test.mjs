@@ -106,6 +106,6 @@ test("exports story memories and foreshadowing status", () => {
   assert.match(markdown, /## 故事记忆与伏笔/);
   assert.match(markdown, /伏笔 · 进行中/);
   assert.match(markdown, /故事记忆 · 已解决/);
-  assert.ok(markdown.indexOf("旧钥匙") < markdown.indexOf("钟楼三声"));
+  assert.ok(markdown.indexOf("钟楼三声") < markdown.indexOf("旧钥匙"));
   assert.match(markdown, /第三幕回收/);
 });
