@@ -1,7 +1,8 @@
-import { Body, Controller, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { BridgeGuard } from "./bridge.guard";
 import { BridgesService } from "./bridges.service";
 import { AiTasksService } from "../ai-tasks/ai-tasks.service";
+import { CompleteBridgeTaskDto } from "./dto/complete-bridge-task.dto";
 import type { Request } from "express";
 
 type BridgeRequest = Request & { bridge: { id: string; ownerId: string } };
@@ -17,7 +18,7 @@ export class BridgeTasksController {
   }
 
   @Post("tasks/:taskId/complete")
-  complete(@Req() request: BridgeRequest, @Body() body: { output?: unknown; error?: string }) {
-    return this.tasks.completeLocalTask(request.bridge.ownerId, (request.params as Record<string, string>).taskId, body.output, body.error);
+  complete(@Req() request: BridgeRequest, @Param("taskId") taskId: string, @Body() body: CompleteBridgeTaskDto) {
+    return this.tasks.completeLocalTask(request.bridge.ownerId, taskId, body.output, body.error);
   }
 }
