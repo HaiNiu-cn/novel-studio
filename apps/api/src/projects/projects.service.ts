@@ -223,15 +223,17 @@ export class ProjectsService {
     const response = await this.callDocumentWorker("docx/import", { method: "POST", body: form });
     if (!response.ok) throw new BadRequestException("DOCX 文件解析失败");
     const parsed = await response.json() as { title?: unknown; chapters?: unknown };
-    if (typeof parsed.title !== "string" || !Array.isArray(parsed.chapters) || parsed.chapters.length > 2000) {
+    const importedTitle = parsed.title;
+    const importedChapters = parsed.chapters;
+    if (typeof importedTitle !== "string" || !Array.isArray(importedChapters) || importedChapters.length > 2000) {
       throw new BadRequestException("DOCX 解析结果无效");
     }
     return this.prisma.$transaction(async (tx) => {
       const project = await tx.project.create({
-        data: { ownerId, title: parsed.title.slice(0, 120) || "导入的 Word 文档", status: "ACTIVE" },
+        data: { ownerId, title: importedTitle.slice(0, 120) || "导入的 Word 文档", status: "ACTIVE" },
         select: { id: true },
       });
-      for (const [index, raw] of parsed.chapters.entries()) {
+      for (const [index, raw] of importedChapters.entries()) {
         if (typeof raw !== "object" || raw === null || Array.isArray(raw) || typeof (raw as any).title !== "string" || typeof (raw as any).content !== "string") {
           throw new BadRequestException("DOCX 章节数据无效");
         }
