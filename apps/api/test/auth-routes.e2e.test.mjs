@@ -44,7 +44,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { ...(init.headers ?? {}) },
+    headers: { connection: "close", ...(init.headers ?? {}) },
     signal: AbortSignal.timeout(5_000),
   });
 
@@ -95,6 +95,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     assert.equal(calls.find((call) => call.action === "reset-confirm").password, "new-password-123");
   } finally {
     app.getHttpServer().closeAllConnections?.();
+    app.getHttpServer().closeIdleConnections?.();
     await app.close();
   }
 });
