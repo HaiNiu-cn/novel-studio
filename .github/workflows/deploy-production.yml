@@ -1,0 +1,84 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novel-studio-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Checkout tested main branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Validate deployment secrets and configure SSH
+        shell: bash
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+          PRODUCTION_SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+          PRODUCTION_APP_DIR: ${{ secrets.PRODUCTION_APP_DIR }}
+        run: |
+          set -Eeuo pipefail
+          : "${PRODUCTION_HOST:?Missing PRODUCTION_HOST secret}"
+          : "${PRODUCTION_USER:?Missing PRODUCTION_USER secret}"
+          : "${PRODUCTION_SSH_PRIVATE_KEY:?Missing PRODUCTION_SSH_PRIVATE_KEY secret}"
+          : "${PRODUCTION_SSH_KNOWN_HOSTS:?Missing PRODUCTION_SSH_KNOWN_HOSTS secret}"
+          : "${PRODUCTION_APP_DIR:?Missing PRODUCTION_APP_DIR secret}"
+          [[ "$PRODUCTION_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Invalid production host" >&2; exit 1; }
+          [[ "$PRODUCTION_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "Invalid production user" >&2; exit 1; }
+          [[ "$PRODUCTION_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$PRODUCTION_APP_DIR" != *"/../"* && "$PRODUCTION_APP_DIR" != */.. ]] || { echo "Invalid production app directory" >&2; exit 1; }
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+
+      - name: Transfer release without overwriting production secrets or backups
+        shell: bash
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+          PRODUCTION_APP_DIR: ${{ secrets.PRODUCTION_APP_DIR }}
+        run: |
+          set -Eeuo pipefail
+          target="$PRODUCTION_USER@$PRODUCTION_HOST"
+          tar \
+            --exclude=.git \
+            --exclude=.env \
+            --exclude=backups \
+            --exclude=node_modules \
+            --exclude=.next \
+            --exclude=dist \
+            --exclude=build \
+            --exclude=coverage \
+            --exclude=.turbo \
+            -czf - . | ssh -i "$HOME/.ssh/id_ed25519" \
+              -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              "$target" "mkdir -p '$PRODUCTION_APP_DIR' && tar -xzf - -C '$PRODUCTION_APP_DIR'"
+
+      - name: Run production deployment and health checks
+        shell: bash
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+          PRODUCTION_APP_DIR: ${{ secrets.PRODUCTION_APP_DIR }}
+        run: |
+          set -Eeuo pipefail
+          target="$PRODUCTION_USER@$PRODUCTION_HOST"
+          ssh -i "$HOME/.ssh/id_ed25519" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$target" "cd '$PRODUCTION_APP_DIR' && bash scripts/deploy-production.sh"
