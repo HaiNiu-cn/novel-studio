@@ -171,7 +171,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         }
       }
       const userContext = input.type === "CONSISTENCY_CHECK" ? (input.context ?? "").slice(0, 18_000) : (input.context ?? "");
-      const combinedContext = [storyContext, chapterContext || projectChapterContext, userContext].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const combinedContext = [\n        userContext.slice(0, 24_000),\n        storyContext.slice(0, 12_000),\n        (chapterContext || projectChapterContext).slice(0, 10_000),\n      ].filter(Boolean).join("\n\n").slice(0, 46_500);
       const task = await tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
