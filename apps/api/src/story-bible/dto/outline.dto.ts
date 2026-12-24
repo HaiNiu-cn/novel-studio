@@ -3,7 +3,7 @@ import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 
 export class CreateOutlineNodeDto {
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(180)
   title!: string;
 
@@ -20,7 +20,7 @@ export class CreateOutlineNodeDto {
 
 export class UpdateOutlineNodeDto {
   @IsOptional()
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @IsString()
   @MinLength(1)
   @MaxLength(180)
