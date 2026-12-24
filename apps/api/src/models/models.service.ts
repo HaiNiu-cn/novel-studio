@@ -127,7 +127,7 @@ export class ModelsService {
     return this.prisma.modelConfig.findMany({
       where: { ownerId },
       orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
-      select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
+      select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
     });
   }
 
@@ -139,8 +139,8 @@ export class ModelsService {
         await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
       }
       return tx.modelConfig.create({
-        data: { ownerId, name: input.name.trim(), provider: input.provider ?? "openai-compatible", baseUrl, model: input.model, encryptedApiKey: this.secrets.encrypt(input.apiKey), isDefault: input.isDefault ?? false },
-        select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
+        data: { ownerId, name: input.name.trim(), provider: input.provider ?? "openai-compatible", baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey), isDefault: input.isDefault ?? false },
+        select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
   }
@@ -159,8 +159,8 @@ export class ModelsService {
       }
       return tx.modelConfig.update({
         where: { id },
-        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
-        select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
+        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.inputPricePerMillion !== undefined ? { inputPricePerMillion: input.inputPricePerMillion } : {}), ...(input.outputPricePerMillion !== undefined ? { outputPricePerMillion: input.outputPricePerMillion } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
+        select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
   }
@@ -176,6 +176,6 @@ export class ModelsService {
       ? await this.prisma.modelConfig.findFirst({ where: { id, ownerId } })
       : await this.prisma.modelConfig.findFirst({ where: { ownerId, isDefault: true } });
     if (!config) throw new NotFoundException("请先配置模型并设置默认模型");
-    return { id: config.id, baseUrl: config.baseUrl, model: config.model, apiKey: this.secrets.decrypt(config.encryptedApiKey) };
+    return { id: config.id, baseUrl: config.baseUrl, model: config.model, inputPricePerMillion: config.inputPricePerMillion, outputPricePerMillion: config.outputPricePerMillion, apiKey: this.secrets.decrypt(config.encryptedApiKey) };
   }
 }

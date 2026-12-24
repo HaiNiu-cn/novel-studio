@@ -10,7 +10,7 @@ test("worker completion persists safe provider model, token usage, and latency t
   const service = Object.create(AiTasksService.prototype);
   service.prisma = { aITask: {
     updateMany: async (args) => { update = args; return { count: 1 }; },
-    findUnique: async () => ({ status: "COMPLETED" }),
+    findUnique: async () => ({ status: "COMPLETED", inputPricePerMillion: null, outputPricePerMillion: null }),
   } };
   const output = { text: "generated", model: "provider-model-v2", usage: { prompt_tokens: 123, completion_tokens: 456, total_tokens: 579 }, latencyMs: 2345 };
   const result = await service.workerUpdate("task-1", "COMPLETED", output);
@@ -26,11 +26,38 @@ test("worker completion persists safe provider model, token usage, and latency t
 test("worker usage telemetry ignores malformed provider values", async () => {
   let update;
   const service = Object.create(AiTasksService.prototype);
-  service.prisma = { aITask: { updateMany: async (args) => { update = args; return { count: 1 }; }, findUnique: async () => ({ status: "COMPLETED" }) } };
+  service.prisma = { aITask: { updateMany: async (args) => { update = args; return { count: 1 }; }, findUnique: async () => ({ status: "COMPLETED", inputPricePerMillion: null, outputPricePerMillion: null }) } };
   await service.workerUpdate("task-1", "COMPLETED", { model: "m".repeat(200), usage: { prompt_tokens: -1, completion_tokens: "20", total_tokens: 2.5 }, latencyMs: -10 });
   assert.equal(update.data.providerModel.length, 120);
   assert.equal(Object.hasOwn(update.data, "promptTokens"), false);
   assert.equal(Object.hasOwn(update.data, "completionTokens"), false);
   assert.equal(Object.hasOwn(update.data, "totalTokens"), false);
   assert.equal(Object.hasOwn(update.data, "latencyMs"), false);
+});
+
+test("worker completion estimates USD cost from task price snapshots using decimal arithmetic", async () => {
+  let update;
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: {
+    updateMany: async (args) => { update = args; return { count: 1 }; },
+    findUnique: async () => ({ status: "COMPLETED", inputPricePerMillion: "2.000000", outputPricePerMillion: "8.000000" }),
+  } };
+  await service.workerUpdate("task-priced", "COMPLETED", {
+    text: "generated",
+    usage: { prompt_tokens: 250000, completion_tokens: 125000, total_tokens: 375000 },
+  });
+  assert.equal(update.data.estimatedCostUsd.toString(), "1.5");
+});
+
+test("worker completion omits estimated cost when token pricing is not configured", async () => {
+  let update;
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: {
+    updateMany: async (args) => { update = args; return { count: 1 }; },
+    findUnique: async () => ({ status: "COMPLETED", inputPricePerMillion: null, outputPricePerMillion: null }),
+  } };
+  await service.workerUpdate("task-unpriced", "COMPLETED", {
+    usage: { prompt_tokens: 100, completion_tokens: 200, total_tokens: 300 },
+  });
+  assert.equal(Object.hasOwn(update.data, "estimatedCostUsd"), false);
 });

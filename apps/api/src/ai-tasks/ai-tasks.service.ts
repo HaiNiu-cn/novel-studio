@@ -100,7 +100,7 @@ export class AiTasksService implements OnModuleDestroy {
       }
       const combinedContext = [storyContext, chapterContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 46_500);
       return tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
     });
@@ -194,11 +194,11 @@ export class AiTasksService implements OnModuleDestroy {
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, estimatedCostUsd: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, inputPricePerMillion: true, outputPricePerMillion: true, estimatedCostUsd: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
@@ -216,6 +216,21 @@ export class AiTasksService implements OnModuleDestroy {
     const outputRecord = output && typeof output === "object" && !Array.isArray(output) ? output as Record<string, unknown> : {};
     const usage = outputRecord.usage && typeof outputRecord.usage === "object" && !Array.isArray(outputRecord.usage) ? outputRecord.usage as Record<string, unknown> : {};
     const safeInteger = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+    const existing = await this.prisma.aITask.findUnique({
+      where: { id },
+      select: { inputPricePerMillion: true, outputPricePerMillion: true },
+    });
+    if (!existing) throw new NotFoundException("AI 任务不存在");
+    const promptTokens = safeInteger(usage.prompt_tokens);
+    const completionTokens = safeInteger(usage.completion_tokens);
+    const totalTokens = safeInteger(usage.total_tokens);
+    const estimatedCostUsd = status === "COMPLETED" &&
+      existing.inputPricePerMillion != null && existing.outputPricePerMillion != null &&
+      promptTokens !== undefined && completionTokens !== undefined
+      ? new Prisma.Decimal(promptTokens).mul(existing.inputPricePerMillion).plus(
+          new Prisma.Decimal(completionTokens).mul(existing.outputPricePerMillion),
+        ).div(1_000_000).toDecimalPlaces(8)
+      : undefined;
     const result = await this.prisma.aITask.updateMany({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
       data: {
@@ -224,10 +239,11 @@ export class AiTasksService implements OnModuleDestroy {
         ...(output !== undefined ? {
           output: output as object,
           ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),
-          ...(safeInteger(usage.prompt_tokens) !== undefined ? { promptTokens: safeInteger(usage.prompt_tokens) } : {}),
-          ...(safeInteger(usage.completion_tokens) !== undefined ? { completionTokens: safeInteger(usage.completion_tokens) } : {}),
-          ...(safeInteger(usage.total_tokens) !== undefined ? { totalTokens: safeInteger(usage.total_tokens) } : {}),
+          ...(promptTokens !== undefined ? { promptTokens } : {}),
+          ...(completionTokens !== undefined ? { completionTokens } : {}),
+          ...(totalTokens !== undefined ? { totalTokens } : {}),
           ...(safeInteger(outputRecord.latencyMs) !== undefined ? { latencyMs: safeInteger(outputRecord.latencyMs) } : {}),
+          ...(estimatedCostUsd !== undefined ? { estimatedCostUsd } : {}),
         } : {}),
         ...(error ? { error: error.slice(0, 2000) } : {}),
       },

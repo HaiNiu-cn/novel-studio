@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString, IsUrl, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class UpdateModelConfigDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(80)
@@ -12,6 +12,12 @@ export class UpdateModelConfigDto {
 
   @IsOptional() @IsString() @MinLength(8) @MaxLength(500)
   apiKey?: string;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0) @Max(999999.999999)
+  inputPricePerMillion?: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0) @Max(999999.999999)
+  outputPricePerMillion?: number;
 
   @IsOptional() @IsBoolean()
   isDefault?: boolean;
