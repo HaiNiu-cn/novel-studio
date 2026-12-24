@@ -71,6 +71,9 @@ export class AuthService {
       // Reuse of a rotated token revokes the whole token family, preventing a
       // stolen old refresh token from silently coexisting with the new session.
       if (session.revokedAt) {
+        if (now.getTime() - session.revokedAt.getTime() < 30_000) {
+          throw new ConflictException("会话刷新正在处理，请重试");
+        }
         await this.prisma.$transaction([
           this.prisma.session.updateMany({ where: { familyId: session.familyId, revokedAt: null }, data: { revokedAt: now } }),
           this.prisma.user.updateMany({ where: { id: session.userId }, data: { tokenVersion: { increment: 1 } } }),
