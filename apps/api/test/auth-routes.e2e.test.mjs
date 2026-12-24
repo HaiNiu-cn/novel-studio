@@ -44,7 +44,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { Connection: "close", ...(init.headers ?? {}) },
+    headers: { ...(init.headers ?? {}) },
     signal: AbortSignal.timeout(5_000),
   });
 
