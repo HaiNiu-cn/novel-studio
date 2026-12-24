@@ -6,9 +6,10 @@ import { HealthController } from "./health.controller";
 import { ModelsModule } from "./models/models.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ProjectsModule } from "./projects/projects.module";
+import { StoryBibleModule } from "./story-bible/story-bible.module";
 
 @Module({
-  imports: [PrismaModule, AuthModule, ProjectsModule, ChaptersModule, ModelsModule, AiTasksModule],
+  imports: [PrismaModule, AuthModule, ProjectsModule, ChaptersModule, ModelsModule, AiTasksModule, StoryBibleModule],
   controllers: [HealthController],
 })
 export class AppModule {}
