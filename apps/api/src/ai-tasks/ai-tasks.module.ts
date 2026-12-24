@@ -5,5 +5,5 @@ import { PrismaModule } from "../prisma/prisma.module";
 import { AiTasksController } from "./ai-tasks.controller";
 import { AiTasksService } from "./ai-tasks.service";
 
-@Module({ imports: [AuthModule, ModelsModule, PrismaModule], controllers: [AiTasksController], providers: [AiTasksService] })
+@Module({ imports: [AuthModule, ModelsModule, PrismaModule], controllers: [AiTasksController], providers: [AiTasksService], exports: [AiTasksService] })
 export class AiTasksModule {}
