@@ -24,6 +24,7 @@ test("retry atomically transitions only failed or cancelled owner tasks and re-e
   const result = await service.retry("owner-1", "task-1");
   assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] });
   assert.deepEqual(calls.updates[0].data, { status: "QUEUED", error: null, startedAt: null, completedAt: null });
+  assert.equal(Object.hasOwn(calls.updates[0].data, "output"), false);
   assert.equal(calls.queue.length, 1);
   assert.deepEqual(JSON.parse(calls.queue[0][4]), { taskId: "task-1" });
   assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true });
@@ -51,9 +52,13 @@ test("queue failure returns the retried task to FAILED", async () => {
 test("does not restart a cancelled task after the worker has started generation", async () => {
   const { service, calls } = makeService({
     updateResults: [{ count: 0 }],
-    task: { id: "task-1", status: "CANCELLED" },
+    task: { id: "task-1", status: "CANCELLED", startedAt: new Date() },
   });
   const result = await service.retry("owner-1", "task-1");
+  assert.deepEqual(calls.updates[0].where, {
+    id: "task-1", ownerId: "owner-1",
+    OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }],
+  });
   assert.deepEqual(result, { id: "task-1", status: "CANCELLED", retried: false });
   assert.equal(calls.queue.length, 0);
 });
