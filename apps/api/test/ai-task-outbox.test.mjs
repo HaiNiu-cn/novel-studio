@@ -5,7 +5,7 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
-function makeDispatcher({ queueResult = "1-0" } = {}) {
+function makeDispatcher({ queueResult = "1-0", updateResults = [1, 1] } = {}) {
   const now = new Date();
   const calls = { claims: [], updates: [], queue: [] };
   const entry = { id: "outbox-1", taskId: "task-1", nextAttemptAt: now, attempts: 0 };
@@ -16,7 +16,7 @@ function makeDispatcher({ queueResult = "1-0" } = {}) {
       findMany: async () => [entry],
       updateMany: async (args) => {
         calls.updates.push(args);
-        return { count: 1 };
+        return { count: updateResults.shift() ?? 0 };
       },
     },
   };
@@ -42,4 +42,17 @@ test("outbox dispatcher schedules a bounded retry when Redis rejects delivery", 
   assert.ok(calls.updates[1].data.nextAttemptAt instanceof Date);
   assert.equal(calls.updates[1].data.lastError, "AI task queue is at capacity");
   assert.equal(calls.updates[1].data.deliveredAt, undefined);
+});
+
+
+test("outbox acknowledgement is conditional on retaining the exact delivery lease", async () => {
+  const { service, calls } = makeDispatcher({ updateResults: [1, 0] });
+  await service.dispatchOutbox();
+  assert.equal(calls.queue.length, 1);
+  assert.equal(calls.updates.length, 2);
+  assert.equal(calls.updates[1].where.id, "outbox-1");
+  assert.equal(calls.updates[1].where.deliveredAt, null);
+  assert.deepEqual(calls.updates[1].where.nextAttemptAt, calls.updates[0].data.nextAttemptAt);
+  assert.ok(calls.updates[0].data.nextAttemptAt instanceof Date);
+  assert.ok(calls.updates[1].data.deliveredAt instanceof Date);
 });
