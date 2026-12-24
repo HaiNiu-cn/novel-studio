@@ -146,15 +146,15 @@ export class AiTasksService implements OnModuleDestroy {
   }
 
   async getWorkerStatus(id: string) {
-    const task = await this.prisma.aITask.findUnique({ where: { id }, select: { status: true } });
+    const task = await this.prisma.aITask.findUnique({ where: { id }, select: { status: true, progress: true, phase: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
-    return { status: task.status };
+    return { status: task.status, progress: task.progress, phase: task.phase };
   }
 
   async cancel(ownerId: string, id: string) {
     const result = await this.prisma.aITask.updateMany({
       where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
-      data: { status: "CANCELLED", error: "用户已取消任务", completedAt: new Date() },
+      data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date() },
     });
     const task = await this.prisma.aITask.findFirst({
       where: { id, ownerId },
@@ -194,21 +194,30 @@ export class AiTasksService implements OnModuleDestroy {
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
 
+  async workerProgress(id: string, progress: number, phase: string) {
+    const result = await this.prisma.aITask.updateMany({
+      where: { id, status: "RUNNING", progress: { lte: progress } },
+      data: { progress, phase: phase.trim().slice(0, 120) },
+    });
+    const task = await this.prisma.aITask.findUnique({ where: { id }, select: { status: true, progress: true, phase: true } });
+    if (!task) throw new NotFoundException("AI 任务不存在");
+    return { ...task, updateApplied: result.count === 1 };
+  }
   async workerUpdate(id: string, status: "RUNNING" | "COMPLETED" | "FAILED", output?: unknown, error?: string) {
     const result = await this.prisma.aITask.updateMany({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
       data: {
         status,
-        ...(status === "RUNNING" ? { startedAt: new Date() } : { completedAt: new Date() }),
+        ...(status === "RUNNING" ? { startedAt: new Date(), phase: "正在运行" } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
         ...(output !== undefined ? { output: output as object } : {}),
         ...(error ? { error: error.slice(0, 2000) } : {}),
       },
