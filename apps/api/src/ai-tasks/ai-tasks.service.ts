@@ -259,6 +259,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException("AI 任务输入不存在");
     }
     const model = await this.models.getForTask(task.ownerId, task.modelConfigId);
+    if (model.provider === "ollama" || model.provider === "vllm") {
+      throw new BadRequestException("本地模型任务必须由 Local Bridge 执行");
+    }
     return {
       taskId: task.id,
       type: task.type,
