@@ -40,7 +40,7 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 - Optional user-configured input/output token prices, per-task price snapshots, and estimated USD cost reporting.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 
-Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, advanced provenance-aware story-memory retrieval, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+Refresh-token rotation, account recovery, email verification, billing, audit events, advanced provenance-aware story-memory retrieval, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
 
 ## AI model setup
 
