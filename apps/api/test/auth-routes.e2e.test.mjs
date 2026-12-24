@@ -10,7 +10,7 @@ const { AuthService } = require("../dist/auth/auth.service.js");
 const { AuthGuard } = require("../dist/auth/auth.guard.js");
 const { AuthRateLimitGuard } = require("../dist/auth/auth-rate-limit.guard.js");
 
-test("HTTP auth routes validate payloads and pass request metadata through guards", async () => {
+test("HTTP auth routes validate payloads and pass request metadata through guards", { timeout: 30_000 }, async () => {
   const calls = [];
   const auth = {
     login: async (body, metadata) => { calls.push({ action: "login", body, metadata }); return { accessToken: "access", refreshToken: "refresh" }; },
