@@ -75,7 +75,7 @@ export function BridgeSettings() {
       <div className="settings-card">
         <h2>已连接的 Bridge</h2>
         {bridges.length ? bridges.map((bridge) => <div className="model-row" key={bridge.id}>
-          <div><strong>{bridge.name}</strong><p>最近活动：{bridge.lastSeenAt ? new Date(bridge.lastSeenAt).toLocaleString("zh-CN") : "尚未连接"}</p><small>创建于 {new Date(bridge.createdAt).toLocaleString("zh-CN")}</small></div>
+          <div><strong>{bridge.name}</strong><p>状态：{bridge.lastSeenAt && Date.now() - new Date(bridge.lastSeenAt).getTime() < 120_000 ? "在线" : "离线"} · 最近活动：{bridge.lastSeenAt ? new Date(bridge.lastSeenAt).toLocaleString("zh-CN") : "尚未连接"}</p><small>创建于 {new Date(bridge.createdAt).toLocaleString("zh-CN")}</small></div>
           <button className="text-button" disabled={revokingId !== null} onClick={() => void revoke(bridge)}>{revokingId === bridge.id ? "撤销中…" : "撤销"}</button>
         </div>) : <p className="quiet">尚未创建本地 Bridge。</p>}
       </div>
