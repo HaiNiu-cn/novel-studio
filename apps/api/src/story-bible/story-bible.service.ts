@@ -69,9 +69,12 @@ export class StoryBibleService {
   }
 
   async deleteOutline(ownerId: string, projectId: string, nodeId: string) {
-    const result = await this.prisma.outlineNode.deleteMany({ where: { id: nodeId, projectId, project: { ownerId, status: { not: "DELETED" } } } });
-    if (!result.count) throw new NotFoundException("大纲节点不存在");
-    return { success: true };
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const result = await tx.outlineNode.deleteMany({ where: { id: nodeId, projectId } });
+      if (!result.count) throw new NotFoundException("大纲节点不存在");
+      return { success: true };
+    });
   }
 
   listEntities(ownerId: string, projectId: string) {
@@ -94,22 +97,28 @@ export class StoryBibleService {
   }
 
   async updateEntity(ownerId: string, projectId: string, entityId: string, input: UpdateStoryEntityDto) {
-    const result = await this.prisma.storyEntity.updateMany({
-      where: { id: entityId, projectId, project: { ownerId, status: { not: "DELETED" } } },
-      data: {
-        ...(input.type !== undefined ? { type: input.type } : {}),
-        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() } : {}),
-        ...(input.details !== undefined ? { details: input.details.trim() } : {}),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const result = await tx.storyEntity.updateMany({
+        where: { id: entityId, projectId },
+        data: {
+          ...(input.type !== undefined ? { type: input.type } : {}),
+          ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+          ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+          ...(input.details !== undefined ? { details: input.details.trim() } : {}),
+        },
+      });
+      if (!result.count) throw new NotFoundException("设定条目不存在");
+      return tx.storyEntity.findUniqueOrThrow({ where: { id: entityId } });
     });
-    if (!result.count) throw new NotFoundException("设定条目不存在");
-    return this.prisma.storyEntity.findUniqueOrThrow({ where: { id: entityId } });
   }
 
   async deleteEntity(ownerId: string, projectId: string, entityId: string) {
-    const result = await this.prisma.storyEntity.deleteMany({ where: { id: entityId, projectId, project: { ownerId, status: { not: "DELETED" } } } });
-    if (!result.count) throw new NotFoundException("设定条目不存在");
-    return { success: true };
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const result = await tx.storyEntity.deleteMany({ where: { id: entityId, projectId } });
+      if (!result.count) throw new NotFoundException("设定条目不存在");
+      return { success: true };
+    });
   }
 }
