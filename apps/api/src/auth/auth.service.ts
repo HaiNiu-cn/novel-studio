@@ -90,18 +90,19 @@ export class AuthService {
         data: { revokedAt: now, lastUsedAt: now },
       });
       if (claimed.count !== 1) return false;
-      await tx.session.create({
+      const nextSession = await tx.session.create({
         data: {
           userId: session.userId, refreshTokenHash: nextHash, familyId: session.familyId,
           userAgent: metadata.userAgent?.slice(0, 500) ?? session.userAgent,
           ipAddress: metadata.ipAddress?.slice(0, 64) ?? session.ipAddress,
           expiresAt,
         },
+        select: { id: true },
       });
-      return true;
+      return nextSession.id;
     });
     if (!rotated) throw new UnauthorizedException("刷新凭据已被使用，请重新登录");
-    const accessToken = await this.signAccessToken(session.user, session.id);
+    const accessToken = await this.signAccessToken(session.user, rotated);
     return {
       accessToken, refreshToken: nextToken, tokenType: "Bearer", expiresIn: "15m",
       refreshExpiresIn: REFRESH_SESSION_DAYS * 24 * 60 * 60,
