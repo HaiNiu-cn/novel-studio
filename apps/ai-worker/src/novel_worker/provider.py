@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import os
 import socket
+import time
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -107,6 +108,7 @@ async def generate(task: TaskPayload) -> dict:
         "temperature": 0.75,
         "stream": False,
     }
+    started_at = time.perf_counter()
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(180.0, connect=15.0),
         trust_env=False,
@@ -115,6 +117,7 @@ async def generate(task: TaskPayload) -> dict:
         response = await client.post(url, headers=headers, json=body, extensions=extensions)
         response.raise_for_status()
         data = response.json()
+    latency_ms = max(0, round((time.perf_counter() - started_at) * 1000))
     choices = data.get("choices") or []
     if not choices or not choices[0].get("message", {}).get("content"):
         raise ValueError("模型服务未返回有效文本")
@@ -122,4 +125,5 @@ async def generate(task: TaskPayload) -> dict:
         "text": choices[0]["message"]["content"],
         "model": data.get("model", model.model),
         "usage": data.get("usage", {}),
+        "latencyMs": latency_ms,
     }
