@@ -9,7 +9,12 @@ async function bootstrap() {
   validateProductionEnvironment();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
-  app.useBodyParser("json", { limit: "10mb" });
+  app.useBodyParser("json", {
+    limit: "10mb",
+    verify: (request, _response, buffer) => {
+      (request as typeof request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+    },
+  });
   app.setGlobalPrefix("api");
   const trustedProxies = process.env.TRUSTED_PROXY_CIDRS?.split(",").map((value) => value.trim()).filter(Boolean);
   if (trustedProxies?.length) app.getHttpAdapter().getInstance().set("trust proxy", trustedProxies);
