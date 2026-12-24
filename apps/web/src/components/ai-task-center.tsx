@@ -10,6 +10,11 @@ type Task = {
   status: TaskStatus;
   progress: number;
   phase: string;
+  providerModel: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  latencyMs: number | null;
   output: { text?: string } | null;
   error: string | null;
   retryCount: number;
@@ -124,6 +129,13 @@ export function AiTaskCenter() {
           <div className="task-row-main">
             <div className="task-row-title"><strong>{typeLabels[task.type] ?? "AI 写作任务"}</strong><span className={`task-state task-state-${task.status.toLowerCase()}`}>{statusLabels[task.status]}</span></div>
             <div className="task-row-meta">{new Date(task.createdAt).toLocaleString("zh-CN")} · 重试 {task.retryCount}/3 次{task.completedAt ? ` · 用时 ${Math.max(0, Math.round((new Date(task.completedAt).getTime() - new Date(task.startedAt ?? task.createdAt).getTime()) / 1000))} 秒` : ""}</div>
+            {(task.totalTokens !== null || task.latencyMs !== null || task.providerModel) && <div className="task-usage">
+              {task.providerModel && <span>{task.providerModel}</span>}
+              {task.promptTokens !== null && <span>输入 {task.promptTokens.toLocaleString("zh-CN")} tokens</span>}
+              {task.completionTokens !== null && <span>输出 {task.completionTokens.toLocaleString("zh-CN")} tokens</span>}
+              {task.totalTokens !== null && <strong>合计 {task.totalTokens.toLocaleString("zh-CN")} tokens</strong>}
+              {task.latencyMs !== null && <span>模型耗时 {(task.latencyMs / 1000).toFixed(1)} 秒</span>}
+            </div>}
             {(task.status === "QUEUED" || task.status === "RUNNING") && <div className="task-progress"><div className="task-progress-track" role="progressbar" aria-label="AI 任务进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={task.progress}><span style={{ width: `${Math.max(0, Math.min(100, task.progress))}%` }} /></div><small>{task.progress}% · {task.phase}</small></div>}
             {task.error && <p className="task-error">{task.error}</p>}
           </div>
