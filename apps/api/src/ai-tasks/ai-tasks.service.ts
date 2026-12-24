@@ -330,18 +330,46 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
 
   async retry(ownerId: string, id: string) {
     const outcome = await this.prisma.$transaction(async (tx) => {
-      await this.lockOwner(tx, ownerId);
+      const planKey = await this.lockOwner(tx, ownerId);
+      const plan = this.plans.getLimits(planKey);
+      const task = await tx.aITask.findFirst({
+        where: { id, ownerId },
+        select: { id: true, status: true, retryCount: true, input: true, modelConfig: { select: { provider: true } } },
+      });
+      if (!task) throw new NotFoundException("AI 任务不存在");
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
-      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      if (activeCount >= plan.maxActiveTasks) {
+        throw new HttpException(`当前套餐同时执行的 AI 任务不能超过 ${plan.maxActiveTasks} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      const input = task.input as { prompt?: unknown; context?: unknown };
+      const estimatedReservedTokens = Math.ceil(
+        ((typeof input.prompt === "string" ? input.prompt.length : 0) +
+          (typeof input.context === "string" ? input.context.length : 0)) / 3,
+      ) + 4_096;
+      if (plan.monthlyTokenLimit > 0) {
+        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        const [usage, reservations] = await Promise.all([
+          tx.aITask.aggregate({ where: { ownerId, createdAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
+        ]);
+        const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
+        if (consumed + estimatedReservedTokens > plan.monthlyTokenLimit) {
+          throw new HttpException("已达到当前套餐的月度 Token 用量上限", HttpStatus.TOO_MANY_REQUESTS);
+        }
+      }
+      const localExecution = task.modelConfig?.provider === "ollama" || task.modelConfig?.provider === "vllm";
+      if (localExecution) {
+        const activeBridges = await tx.bridge.count({ where: { ownerId, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 120_000) } } });
+        if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再重试本地模型任务");
       }
       const changed = await tx.aITask.updateMany({
         where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
-        data: { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
+        data: {
+          status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null,
+          reservedTokens: estimatedReservedTokens, reservedAt: new Date(), retryCount: { increment: 1 },
+        },
       });
-      const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true, modelConfig: { select: { provider: true } } } });
-      if (!task) throw new NotFoundException("AI 任务不存在");
-      if (changed.count === 1 && task.modelConfig?.provider !== "ollama" && task.modelConfig?.provider !== "vllm") {
+      if (changed.count === 1 && !localExecution) {
         await tx.aITaskOutbox.upsert({
           where: { taskId: task.id },
           create: { taskId: task.id },
@@ -352,8 +380,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     });
     const { task } = outcome;
     if (!outcome.retried) return { id: task.id, status: task.status, retried: false, retryLimitReached: outcome.retryLimitReached };
-    return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
+    return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount + 1 };
   }
+
   async usageSummary(ownerId: string) {
     const [totals, pricedTaskCount] = await Promise.all([
       this.prisma.aITask.aggregate({
