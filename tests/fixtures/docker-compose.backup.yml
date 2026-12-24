@@ -15,7 +15,7 @@ services:
 
   minio:
     image: alpine:3.21
-    command: ["sh", "-c", "mkdir -p /data && printf 'initial\\n' > /data/marker && sleep infinity"]
+    command: ["sh", "-c", "mkdir -p /data && sleep infinity"]
     volumes:
       - restore_minio_data:/data
 
