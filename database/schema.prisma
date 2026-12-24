@@ -74,7 +74,8 @@ model User {
   passwordResetTokens PasswordResetToken[]
   auditLogs AuditLog[]
   bridges Bridge[]
-  subscription Subscription?\n}
+  subscription Subscription?
+}
 
 
 model Session {
