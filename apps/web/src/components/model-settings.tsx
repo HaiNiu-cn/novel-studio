@@ -17,6 +17,9 @@ export function ModelSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [connectionMessage, setConnectionMessage] = useState("");
+  const [connectionOk, setConnectionOk] = useState<boolean | null>(null);
 
   async function load() {
     const response = await fetch("/api/models", { cache: "no-store" });
@@ -27,6 +30,21 @@ export function ModelSettings() {
   }
   useEffect(() => { load().catch((e) => setError(e instanceof Error ? e.message : "加载失败")); }, []);
 
+  async function testConnection() {
+    setTesting(true); setConnectionMessage(""); setConnectionOk(null); setError("");
+    try {
+      const response = await fetch("/api/models/test-connection", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl, model, apiKey }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "连接测试失败");
+      setConnectionOk(Boolean(data.success));
+      setConnectionMessage(data.message || (data.success ? "模型服务连接成功" : "模型服务连接失败"));
+    } catch (e) {
+      setConnectionOk(false); setConnectionMessage(e instanceof Error ? e.message : "连接测试失败");
+    } finally { setTesting(false); }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setSuccess("");
     try {
@@ -55,6 +73,8 @@ export function ModelSettings() {
         <label>API Base URL<input type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} required placeholder="https://api.example.com/v1" /></label>
         <label>模型名称<input value={model} onChange={(e) => setModel(e.target.value)} required maxLength={120} placeholder="模型服务商提供的 model id" /></label>
         <label>API Key<input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required minLength={8} maxLength={500} autoComplete="off" placeholder="输入模型服务商 API Key" /></label>
+        <button type="button" className="secondary-button" onClick={() => void testConnection()} disabled={testing || !apiKey || !baseUrl || !model}>{testing ? "正在测试连接…" : "测试模型连接"}</button>
+        {connectionMessage && <p className={connectionOk ? "form-success" : "form-error"} role="status">{connectionMessage}</p>}
         <label className="checkbox-label"><input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />设为默认模型</label>
         {error && <p className="form-error">{error}</p>}{success && <p className="form-success">{success}</p>}
         <button className="primary-button" disabled={busy}>{busy ? "保存中…" : "加密保存模型配置"}</button>

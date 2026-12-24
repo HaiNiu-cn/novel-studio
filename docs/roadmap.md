@@ -33,7 +33,8 @@
 - Add automatic retry policy.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - [x] Record provider model, token usage, and request latency for completed AI tasks and display telemetry in the task center.
-- Add provider connectivity tests and cost accounting.
+- [x] Add authenticated model connectivity checks using DNS-pinned requests and no credential persistence.
+- Add cost accounting.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
 
 ### Long-form story intelligence
