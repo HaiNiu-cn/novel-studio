@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+
+process.env.JWT_ACCESS_SECRET ||= randomBytes(48).toString("base64url");
+
+const require = createRequire(import.meta.url);
+const { Test } = require("@nestjs/testing");
+const { ValidationPipe } = require("@nestjs/common");
+const { AuthModule } = require("../dist/auth/auth.module.js");
+const { AuthRateLimitGuard } = require("../dist/auth/auth-rate-limit.guard.js");
+const { PrismaService } = require("../dist/prisma/prisma.service.js");
+
+test("real HTTP auth flow persists accounts and rotates/revokes database sessions", { timeout: 45_000 }, async () => {
+  const email = `e2e-${randomBytes(12).toString("hex")}@example.test`;
+  const password = "e2e-long-password-123";
+  const moduleRef = await Test.createTestingModule({ imports: [AuthModule] })
+    .overrideGuard(AuthRateLimitGuard)
+    .useValue({ canActivate: () => true })
+    .compile();
+  const app = moduleRef.createNestApplication();
+  app.setGlobalPrefix("api");
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+  await app.listen(0, "127.0.0.1");
+  const prisma = app.get(PrismaService);
+  const address = app.getHttpServer().address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: { ...(init.headers ?? {}) },
+    signal: AbortSignal.timeout(8_000),
+  });
+  try {
+    const registration = await request("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "novel-studio-db-e2e" },
+      body: JSON.stringify({ email, password, displayName: "E2E Writer" }),
+    });
+    assert.equal(registration.status, 201);
+    const registered = await registration.json();
+    assert.equal(typeof registered.accessToken, "string");
+    assert.equal(typeof registered.refreshToken, "string");
+
+    const login = await request("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(login.status, 201);
+    const loggedIn = await login.json();
+    assert.equal(typeof loggedIn.refreshToken, "string");
+
+    const firstRefresh = await request("/api/auth/refresh", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: registered.refreshToken }),
+    });
+    assert.equal(firstRefresh.status, 201);
+    const rotated = await firstRefresh.json();
+    assert.notEqual(rotated.refreshToken, registered.refreshToken);
+
+    const replay = await request("/api/auth/refresh", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: registered.refreshToken }),
+    });
+    assert.equal(replay.status, 409);
+
+    const sessions = await request("/api/auth/sessions", {
+      headers: { Authorization: `Bearer ${rotated.accessToken}` },
+    });
+    assert.equal(sessions.status, 200);
+    assert.equal((await sessions.json()).length, 2);
+
+    const logout = await request("/api/auth/logout", {
+      method: "POST", headers: { Authorization: `Bearer ${rotated.accessToken}` },
+    });
+    assert.equal(logout.status, 201);
+    assert.equal((await logout.json()).success, true);
+
+    const revoked = await request("/api/auth/sessions", {
+      headers: { Authorization: `Bearer ${rotated.accessToken}` },
+    });
+    assert.equal(revoked.status, 401);
+  } finally {
+    await prisma.user.deleteMany({ where: { email } });
+    app.getHttpServer().closeAllConnections?.();
+    await app.close();
+  }
+});
