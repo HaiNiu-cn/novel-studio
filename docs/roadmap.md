@@ -15,6 +15,7 @@
 ### Writing workspace
 
 - [x] Tiptap rich-text editor, debounced autosave, and chapter history/restore UI.
+- [x] Reorder chapters from the writing workspace with transactional adjacent moves.
 - [x] Export a complete project to Markdown, including nested story outlines, typed story-bible entries, chapter order, and common rich-text formatting.
 - [x] Duplicate a project with its current chapters in one owner-checked transaction.
 - [x] Archive and restore projects from the dashboard, with status filters and owner-scoped updates.

@@ -220,6 +220,29 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
     }
   }
 
+  async function moveChapter(chapter: Chapter, direction: "UP" | "DOWN") {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/chapters/${encodeURIComponent(chapter.id)}/reorder`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ direction }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "调整章节顺序失败");
+      if (data.moved) {
+        const refreshed = await fetch(`/api/projects/${encodeURIComponent(projectId)}/chapters`, { cache: "no-store" });
+        const chaptersData = await refreshed.json();
+        if (!refreshed.ok) throw new Error(chaptersData.message || "刷新章节目录失败");
+        setChapters(chaptersData as Chapter[]);
+        setSelected((current) => current?.id === chapter.id ? { ...current, sortOrder: data.sortOrder } : current);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "调整章节顺序失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function changeTitle(value: string) {
     setTitle(value);
     editRevision.current += 1;
@@ -294,14 +317,19 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
           <h2>章节目录</h2>
           <button className="icon-button" onClick={createChapter} disabled={navigationLocked} aria-label="新建章节">＋</button>
         </div>
-        {chapters.map((chapter) => <button
-          key={chapter.id}
-          className={`chapter-nav ${selected?.id === chapter.id ? "selected" : ""}`}
-          onClick={() => selectChapter(chapter).catch((err) => setError(err instanceof Error ? err.message : "章节加载失败"))}
-          disabled={navigationLocked}
-        >
-          <span>{chapter.title}</span><small>{chapter.wordCount} 字</small>
-        </button>)}
+        {chapters.map((chapter, index) => <div className="chapter-nav-row" key={chapter.id}>
+          <button
+            className={`chapter-nav ${selected?.id === chapter.id ? "selected" : ""}`}
+            onClick={() => selectChapter(chapter).catch((err) => setError(err instanceof Error ? err.message : "章节加载失败"))}
+            disabled={navigationLocked}
+          >
+            <span>{chapter.title}</span><small>{chapter.wordCount} 字</small>
+          </button>
+          <div className="chapter-order-actions">
+            <button type="button" className="chapter-order-button" aria-label={`将${chapter.title}上移`} title="上移章节" disabled={navigationLocked || index === 0} onClick={() => void moveChapter(chapter, "UP")}>↑</button>
+            <button type="button" className="chapter-order-button" aria-label={`将${chapter.title}下移`} title="下移章节" disabled={navigationLocked || index === chapters.length - 1} onClick={() => void moveChapter(chapter, "DOWN")}>↓</button>
+          </div>
+        </div>)}
         {!chapters.length && <p className="quiet">还没有章节，点击 + 开始写作。</p>}
       </aside>
       <main className="editor-main">

@@ -56,12 +56,13 @@ All chapter routes require authentication and are nested under an owned, non-del
 
 - `GET /api/projects/:projectId/chapters` — list chapter summaries.
 - `POST /api/projects/:projectId/chapters` — create a chapter.
+- `POST /api/projects/:projectId/chapters/:chapterId/reorder` — move a chapter one position up or down in the project.
 - `GET /api/projects/:projectId/chapters/:chapterId` — fetch chapter content.
 - `PATCH /api/projects/:projectId/chapters/:chapterId` — update chapter content with optimistic concurrency.
 - `GET /api/projects/:projectId/chapters/:chapterId/versions` — list saved prior versions.
 - `POST /api/projects/:projectId/chapters/:chapterId/versions/:version/restore` — restore a prior version while preserving the current content as a new history snapshot.
 
-Concurrent chapter creation is serialized by locking the parent project row while allocating the next sort order. Chapter updates lock the same parent row, so a project soft-delete cannot race a chapter write.
+Concurrent chapter creation is serialized by locking the parent project row while allocating the next sort order. Chapter updates lock the same parent row, so a project soft-delete cannot race a chapter write. Chapter reordering uses the same project lock, verifies chapter ownership through the parent project, and swaps only adjacent chapter positions in one transaction; moving beyond either boundary is a no-op.
 
 Update body requires the version the client last read:
 

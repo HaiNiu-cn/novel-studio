@@ -118,6 +118,27 @@ export class ChaptersService {
     });
   }
 
+  async reorder(ownerId: string, projectId: string, chapterId: string, direction: "UP" | "DOWN") {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOwnedProject(tx, ownerId, projectId);
+      const current = await tx.chapter.findFirst({ where: { id: chapterId, projectId }, select: { id: true, sortOrder: true } });
+      if (!current) throw new NotFoundException("章节不存在");
+      const siblings = await tx.chapter.findMany({
+        where: { projectId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, sortOrder: true },
+      });
+      const index = siblings.findIndex((item) => item.id === chapterId);
+      const neighbor = siblings[index + (direction === "UP" ? -1 : 1)];
+      if (!neighbor) return { moved: false, id: chapterId, sortOrder: current.sortOrder };
+      const temporaryOrder = siblings.reduce((maximum, item) => Math.max(maximum, item.sortOrder), 0) + 1;
+      await tx.chapter.update({ where: { id: current.id }, data: { sortOrder: temporaryOrder } });
+      await tx.chapter.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
+      const moved = await tx.chapter.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
+      return { moved: true, id: moved.id, sortOrder: moved.sortOrder };
+    });
+  }
+
   async restore(
     ownerId: string,
     projectId: string,
