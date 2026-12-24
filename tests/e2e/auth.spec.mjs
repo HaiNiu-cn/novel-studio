@@ -22,7 +22,7 @@ test("login form validates fields and displays API errors accessibly", async ({ 
   await email.fill("writer@example.test");
   await password.fill("incorrect-password");
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("alert")).toHaveText("邮箱或密码错误");
+  await expect(page.getByRole("alert").filter({ hasText: "邮箱或密码错误" })).toHaveText("邮箱或密码错误");
   expect(pageErrors).toEqual([]);
 });
 
