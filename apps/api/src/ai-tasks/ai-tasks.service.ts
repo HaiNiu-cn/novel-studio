@@ -136,9 +136,14 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
           }),
           tx.storyMemory.findMany({
             where: { projectId: input.projectId },
-            orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+            // Fetch a broad recent candidate pool, then rank it against the task query.
+            // Keep chapter provenance so generated continuity reports can cite their source.
+            orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
             take: 500,
-            select: { type: true, status: true, title: true, content: true, sortOrder: true },
+            select: {
+              type: true, status: true, title: true, content: true, sortOrder: true, updatedAt: true,
+              chapter: { select: { title: true } },
+            },
           }),
           tx.chapter.findMany({
             where: { projectId: input.projectId },
