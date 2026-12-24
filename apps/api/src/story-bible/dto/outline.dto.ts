@@ -1,8 +1,9 @@
-import { IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from "class-validator";
+import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from "class-validator";
 
 export class CreateOutlineNodeDto {
   @IsString()
   @MinLength(1)
+  @Matches(/\\S/)
   @MaxLength(180)
   title!: string;
 
