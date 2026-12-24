@@ -25,7 +25,7 @@ export class PlanEntitlementsService {
     const maxActiveTasks = positiveInteger(`PLAN_${prefix}_MAX_ACTIVE_TASKS`);
     const maxTasksPerHour = positiveInteger(`PLAN_${prefix}_MAX_TASKS_PER_HOUR`);
     const monthlyTokenLimit = positiveInteger(`PLAN_${prefix}_MONTHLY_TOKEN_LIMIT`);
-    if (!stripePriceId || !maxActiveTasks || !maxTasksPerHour || !monthlyTokenLimit) return null;
+    if (!stripePriceId || !process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET || !maxActiveTasks || !maxTasksPerHour || !monthlyTokenLimit) return null;
     return { key, name, stripePriceId, maxActiveTasks, maxTasksPerHour, monthlyTokenLimit };
   }
 
