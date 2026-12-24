@@ -30,7 +30,8 @@
 
 ### Long-form story intelligence
 
-- Add outline trees, story entities, character state, story memories, timelines, and foreshadow tracking.
+- [x] Add project-scoped outline trees and typed story-bible entities (characters, locations, factions, items, concepts, and events), with owner-scoped CRUD APIs and hierarchy validation.
+- Add character state, story memories, timelines, and foreshadow tracking.
 - Add provenance-aware retrieval and consistency checks after the basic data model and workflows are stable.
 - Defer complex multi-agent orchestration and vector search until reliable context construction and evaluation are in place.
 
