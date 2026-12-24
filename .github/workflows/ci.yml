@@ -39,6 +39,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example config --quiet
+      - name: Validate production Compose configuration
+        run: docker compose --env-file .env.production.example -f docker-compose.production.yml config --quiet
       - name: Generate Prisma Client
         run: pnpm --filter @novel-studio/api db:generate
       - name: Validate Prisma schema
