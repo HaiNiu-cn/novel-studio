@@ -4,6 +4,7 @@ import { ChaptersService } from "./chapters.service";
 import { CreateChapterDto } from "./dto/create-chapter.dto";
 import { UpdateChapterDto } from "./dto/update-chapter.dto";
 import { RestoreChapterVersionDto } from "./dto/restore-chapter-version.dto";
+import { ReorderChapterDto } from "./dto/reorder-chapter.dto";
 
 @UseGuards(AuthGuard)
 @Controller("projects/:projectId/chapters")
@@ -28,6 +29,11 @@ export class ChaptersController {
   @Patch(":chapterId")
   update(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("chapterId") chapterId: string, @Body() body: UpdateChapterDto) {
     return this.chapters.update(request.user.sub, projectId, chapterId, body);
+  }
+
+  @Post(":chapterId/reorder")
+  reorder(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("chapterId") chapterId: string, @Body() body: ReorderChapterDto) {
+    return this.chapters.reorder(request.user.sub, projectId, chapterId, body.direction);
   }
 
   @Post(":chapterId/versions/:version/restore")
