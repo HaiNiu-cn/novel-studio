@@ -10,10 +10,10 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
+from .documents import router as documents_router
 from .provider import generate
 from .retry import generate_with_retry as retry_provider
 from .schemas import TaskMessage, TaskPayload
-from .documents import router as documents_router
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("novel-studio.worker")
