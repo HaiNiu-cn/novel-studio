@@ -53,8 +53,8 @@ class _EditorHtmlText(HTMLParser):
             return
         if self.skip_depth:
             return
-        if tag in self.BLOCK_TAGS and self.parts and not self.parts[-1].endswith("\\n"):
-            self.parts.append("\\n")
+        if tag in self.BLOCK_TAGS and self.parts and not self.parts[-1].endswith("\n"):
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str):
         if tag in {"script", "style"} and self.skip_depth:
@@ -70,7 +70,7 @@ class _EditorHtmlText(HTMLParser):
             self.parts.append(data)
 
     def text(self) -> str:
-        return "".join(self.parts).replace("\\xa0", " ").strip()
+        return "".join(self.parts).replace("\xa0", " ").strip()
 
 
 def editor_content_to_text(value: str) -> str:
@@ -139,7 +139,7 @@ async def export_docx(payload: ExportRequest, x_worker_secret: str | None = Head
         document.add_paragraph(payload.description)
     for chapter in sorted(payload.chapters, key=lambda item: item.sortOrder):
         document.add_heading(chapter.title, level=1)
-        for block in chapter.content.replace("\r\n", "\n").split("\n"):
+        for block in editor_content_to_text(chapter.content).replace("\r\n", "\n").split("\n"):
             if block.strip():
                 document.add_paragraph(block.strip())
     output = io.BytesIO()
