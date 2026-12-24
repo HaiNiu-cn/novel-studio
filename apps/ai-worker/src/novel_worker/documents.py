@@ -64,7 +64,7 @@ def _paragraph_tag(paragraph) -> str:
         return "h2"
     if style.startswith("heading 3") or style in {"标题 3"}:
         return "h3"
-    if style.startswith("list bullet") or style.startswith("list number"):
+    if style.startswith(("list bullet", "list number")):
         return "li"
     if style.startswith("quote") or style in {"引用"}:
         return "blockquote"
