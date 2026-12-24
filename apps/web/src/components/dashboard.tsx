@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -14,6 +14,8 @@ type Project = {
   _count: { chapters: number };
 };
 
+type ProjectFilter = "ALL" | "ACTIVE" | "ARCHIVED";
+
 export function Dashboard() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -24,6 +26,13 @@ export function Dashboard() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ProjectFilter>("ACTIVE");
+
+  const visibleProjects = useMemo(
+    () => projects.filter((project) => filter === "ALL" || project.status === filter),
+    [filter, projects],
+  );
 
   async function loadProjects() {
     const response = await fetch("/api/projects", { cache: "no-store" });
@@ -56,6 +65,7 @@ export function Dashboard() {
       setTitle("");
       setGenre("");
       setShowCreate(false);
+      setFilter("ACTIVE");
       router.push(`/projects/${data.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建失败");
@@ -73,10 +83,32 @@ export function Dashboard() {
       if (response.status === 401) { router.replace("/login"); return; }
       if (!response.ok) throw new Error(data.message || "复制作品失败");
       setProjects((current) => [data, ...current]);
+      setFilter("ACTIVE");
     } catch (err) {
       setError(err instanceof Error ? err.message : "复制作品失败");
     } finally {
       setDuplicatingId(null);
+    }
+  }
+
+  async function setProjectArchived(project: Project) {
+    const nextStatus = project.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED";
+    setStatusBusyId(project.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (response.status === 401) { router.replace("/login"); return; }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || (nextStatus === "ARCHIVED" ? "归档失败" : "恢复失败"));
+      setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: data.status, updatedAt: data.updatedAt } : item));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新作品状态失败");
+    } finally {
+      setStatusBusyId(null);
     }
   }
 
@@ -115,17 +147,26 @@ export function Dashboard() {
             <label>题材（选填）<input value={genre} onChange={(e) => setGenre(e.target.value)} maxLength={60} placeholder="例如：悬疑、奇幻、科幻" /></label>
             <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowCreate(false)}>取消</button><button className="primary-button compact" disabled={busy}>{busy ? "创建中…" : "创建作品"}</button></div>
           </form>}
-          {loading ? <p className="quiet">正在加载作品…</p> : projects.length === 0 ? <div className="empty-state"><div className="create-plus">＋</div><strong>还没有作品</strong><p>创建你的第一个项目，开始构建故事世界。</p><button className="small-button" onClick={() => setShowCreate(true)}>创建第一部作品</button></div> : <div className="project-grid">
-            {projects.map((project, index) => <div className="project-card-container" key={project.id}>
+          <div className="project-filters" role="group" aria-label="作品状态筛选">
+            <button className={filter === "ACTIVE" ? "filter-button selected" : "filter-button"} aria-pressed={filter === "ACTIVE"} onClick={() => setFilter("ACTIVE")}>创作中 <span>{projects.filter((p) => p.status === "ACTIVE").length}</span></button>
+            <button className={filter === "ARCHIVED" ? "filter-button selected" : "filter-button"} aria-pressed={filter === "ARCHIVED"} onClick={() => setFilter("ARCHIVED")}>已归档 <span>{projects.filter((p) => p.status === "ARCHIVED").length}</span></button>
+            <button className={filter === "ALL" ? "filter-button selected" : "filter-button"} aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>全部作品 <span>{projects.length}</span></button>
+          </div>
+          {loading ? <p className="quiet">正在加载作品…</p> : visibleProjects.length === 0 ? <div className="empty-state"><div className="create-plus">{filter === "ARCHIVED" ? "▤" : "＋"}</div><strong>{filter === "ARCHIVED" ? "还没有归档作品" : filter === "ACTIVE" ? "暂无创作中的作品" : "还没有作品"}</strong><p>{filter === "ARCHIVED" ? "归档的作品会保留内容，之后也可以随时恢复。" : "创建你的第一个项目，开始构建故事世界。"}</p>{filter !== "ARCHIVED" && <button className="small-button" onClick={() => setShowCreate(true)}>创建第一部作品</button>}</div> : <div className="project-grid">
+            {visibleProjects.map((project, index) => <div className="project-card-container" key={project.id}>
               <Link className="project-card" href={`/projects/${project.id}`}>
                 <div className={`project-cover cover-${index % 3}`} />
                 <div className="project-title">{project.title}</div>
                 <div className="project-meta">{project.genre || "未设置题材"} · {project._count.chapters} 章 · {new Date(project.updatedAt).toLocaleDateString("zh-CN")}</div>
+                {project.status === "ARCHIVED" && <span className="archive-label">已归档</span>}
               </Link>
               <div className="project-actions">
                 <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
-                <button className="text-button" onClick={() => duplicateProject(project)} disabled={duplicatingId !== null}>
+                <button className="text-button" onClick={() => duplicateProject(project)} disabled={duplicatingId !== null || statusBusyId !== null}>
                   {duplicatingId === project.id ? "复制中…" : "复制作品"}
+                </button>
+                <button className="text-button" onClick={() => setProjectArchived(project)} disabled={statusBusyId !== null || duplicatingId !== null}>
+                  {statusBusyId === project.id ? "处理中…" : project.status === "ARCHIVED" ? "恢复创作" : "归档作品"}
                 </button>
               </div>
             </div>)}
