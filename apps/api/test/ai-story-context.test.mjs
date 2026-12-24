@@ -73,3 +73,67 @@ test("story reference data cannot close its wrapper or inject markup instruction
   assert.equal((context.match(/<story_reference_data>/g) ?? []).length, 1);
   assert.equal((context.match(/<\/story_reference_data>/g) ?? []).length, 1);
 });
+test("previous chapter context strips HTML and stays within the continuity budget", () => {
+  const { buildChapterContinuityContext } = require("../dist/ai-tasks/story-context.js");
+  const context = buildChapterContinuityContext("第三章", {
+    title: "第二章",
+    content: "<p>主角进入雾港</p><script>steal()</script><p>发现旧地图</p>",
+  });
+  assert.match(context, /【当前章节】第三章/);
+  assert.match(context, /【上一章内容参考】第二章/);
+  assert.match(context, /主角进入雾港/);
+  assert.match(context, /发现旧地图/);
+  assert.doesNotMatch(context, /steal/);
+  assert.ok(context.length <= 4_300);
+});
+
+test("AI task creation adds previous chapter content only from the same project", async () => {
+  let created;
+  const chapterCalls = [];
+  const tx = {
+    $queryRaw: async () => [{ id: "owner-1" }],
+    project: { findFirst: async () => ({ id: "project-1" }) },
+    aITask: {
+      count: async () => 0,
+      create: async (args) => { created = args.data; return { id: "task-1", type: args.data.type, status: "QUEUED", createdAt: new Date(), retryCount: 0 }; },
+    },
+    outlineNode: { findMany: async () => [] },
+    storyEntity: { findMany: async () => [] },
+    timelineEvent: { findMany: async () => [] },
+    chapter: {
+      findFirst: async (args) => {
+        chapterCalls.push(args);
+        return args.where.id ? { title: "第三章", sortOrder: 2 } : { title: "第二章", content: "<p>上一章留下的线索</p>" };
+      },
+    },
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { $transaction: async (callback) => callback(tx), aITask: { updateMany: async () => ({ count: 1 }) } };
+  service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.redis = { eval: async () => "1-0" };
+  await service.create("owner-1", { type: "CONTINUE", prompt: "续写", context: "当前章节未保存正文", projectId: "project-1", chapterId: "chapter-3" });
+  assert.deepEqual(chapterCalls[0].where, { id: "chapter-3", projectId: "project-1" });
+  assert.deepEqual(chapterCalls[1].where, { projectId: "project-1", sortOrder: { lt: 2 } });
+  assert.match(created.input.context, /上一章留下的线索/);
+  assert.match(created.input.context, /当前章节未保存正文/);
+  assert.match(created.input.context, /【当前章节】第三章/);
+});
+
+test("AI task creation rejects a chapter that does not belong to the selected project", async () => {
+  let created = false;
+  const tx = {
+    $queryRaw: async () => [{ id: "owner-1" }],
+    project: { findFirst: async () => ({ id: "project-1" }) },
+    aITask: { count: async () => 0, create: async () => { created = true; return {}; } },
+    outlineNode: { findMany: async () => [] },
+    storyEntity: { findMany: async () => [] },
+    timelineEvent: { findMany: async () => [] },
+    chapter: { findFirst: async () => null },
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { $transaction: async (callback) => callback(tx) };
+  service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.redis = { eval: async () => "1-0" };
+  await assert.rejects(() => service.create("owner-1", { type: "CONTINUE", prompt: "续写", projectId: "project-1", chapterId: "other-chapter" }), /章节不存在/);
+  assert.equal(created, false);
+});

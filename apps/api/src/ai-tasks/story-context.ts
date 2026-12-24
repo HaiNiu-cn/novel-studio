@@ -88,3 +88,31 @@ export function buildProjectStoryContext(input: {
     "</story_reference_data>",
   ].join("\n");
 }
+
+export function buildChapterContinuityContext(
+  currentTitle: string,
+  previousChapter?: { title: string; content: string } | null,
+): string {
+  const lines = ["【当前章节】" + clean(currentTitle, 180)];
+  if (previousChapter) {
+    const previousText = previousChapter.content
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\n")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;|&#160;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+      .slice(0, 4_000);
+    lines.push("【上一章内容参考】" + clean(previousChapter.title, 180));
+    if (previousText) lines.push(previousText);
+  }
+  return lines.join("\n").slice(0, 4_300);
+}

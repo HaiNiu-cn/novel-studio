@@ -9,7 +9,7 @@ const statusLabels: Record<string, string> = {
   COMPLETED: "已完成", FAILED: "失败", CANCELLED: "已取消",
 };
 
-export function AiWritingTools({ projectId, context }: { projectId: string; context: string }) {
+export function AiWritingTools({ projectId, chapterId, context }: { projectId: string; chapterId: string; context: string }) {
   const [instruction, setInstruction] = useState("");
   const [task, setTask] = useState<Task | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       const prompt = instruction.trim() || (type === "CONTINUE" ? "请接着当前章节继续写作，保持人物、叙事视角和语言风格一致。" : type === "POLISH" ? "请润色当前章节，提升语言流畅度和表现力，保持原有情节与事实。" : "请扩写当前章节，补充必要的细节、动作和环境描写。");
       const response = await fetch("/api/ai-tasks", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, prompt, context, projectId }),
+        body: JSON.stringify({ type, prompt, context, projectId, chapterId }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "AI 任务提交失败");
