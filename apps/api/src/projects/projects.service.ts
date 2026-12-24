@@ -109,6 +109,10 @@ export class ProjectsService {
             orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
             select: { type: true, name: true, description: true, details: true, sortOrder: true },
           },
+          timelineEvents: {
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            select: { storyDate: true, title: true, summary: true, sortOrder: true },
+          },
         },
       });
       if (!source) throw new NotFoundException("作品不存在");
@@ -171,6 +175,18 @@ export class ProjectsService {
         .filter((node) => node.parentId === null)
         .sort((left, right) => left.sortOrder - right.sortOrder);
       for (const root of roots) await createOutlineBranch(root, null);
+
+      if (source.timelineEvents.length) {
+        await tx.timelineEvent.createMany({
+          data: source.timelineEvents.map((event) => ({
+            projectId: duplicated.id,
+            storyDate: event.storyDate,
+            title: event.title,
+            summary: event.summary,
+            sortOrder: event.sortOrder,
+          })),
+        });
+      }
 
       return duplicated;
     });
