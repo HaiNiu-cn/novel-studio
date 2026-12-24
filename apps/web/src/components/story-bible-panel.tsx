@@ -64,15 +64,17 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     for (const siblings of children.values()) siblings.sort((a, b) => a.sortOrder - b.sortOrder);
     const result: Array<OutlineNode & { depth: number }> = [];
     const visited = new Set<string>();
-    const visit = (parentId: string | null, depth: number) => {
-      for (const node of children.get(parentId) ?? []) {
-        if (visited.has(node.id)) continue;
-        visited.add(node.id);
-        result.push({ ...node, depth });
-        visit(node.id, Math.min(depth + 1, 20));
+    const stack = [...(children.get(null) ?? [])].reverse().map((node) => ({ node, depth: 0 }));
+    while (stack.length) {
+      const entry = stack.pop()!;
+      if (visited.has(entry.node.id)) continue;
+      visited.add(entry.node.id);
+      result.push({ ...entry.node, depth: entry.depth });
+      const descendants = children.get(entry.node.id) ?? [];
+      for (let index = descendants.length - 1; index >= 0; index -= 1) {
+        stack.push({ node: descendants[index], depth: Math.min(entry.depth + 1, 20) });
       }
-    };
-    visit(null, 0);
+    }
     for (const node of [...outline].sort((a, b) => a.sortOrder - b.sortOrder)) {
       if (!visited.has(node.id)) result.push({ ...node, depth: 0 });
     }
