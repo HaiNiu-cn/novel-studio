@@ -1,10 +1,10 @@
-import { IsBoolean, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class UpdateModelConfigDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(80)
   name?: string;
 
-  @IsOptional() @IsString() @MaxLength(40)
+  @IsOptional() @IsIn(["openai-compatible", "ollama", "vllm"])
   provider?: string;
 
   @IsOptional() @IsUrl({ require_tld: false }) @MaxLength(500)
