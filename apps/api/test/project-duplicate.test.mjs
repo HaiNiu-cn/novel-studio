@@ -51,3 +51,12 @@ test("rejects a source that disappears after the ownership lock query", async ()
   await assert.rejects(() => service.duplicate("owner-1", "source-1"), /作品不存在/);
   assert.equal(calls.create, null);
 });
+
+test("truncates duplicate titles by Unicode code point without splitting surrogate pairs", async () => {
+  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [] };
+  const { service, calls } = makeService({ source });
+  await service.duplicate("owner-1", "source-1");
+  const title = calls.create.data.title;
+  assert.equal(title, "😀".repeat(114) + "（副本）");
+  assert.equal(title.includes("\\uFFFD"), false);
+});
