@@ -67,6 +67,20 @@ async def report(task_id: str, status: str, output=None, error=None) -> dict:
         return data if isinstance(data, dict) else {}
 
 
+async def report_progress(task_id: str, progress: int, phase: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+            response = await client.post(
+                f"{internal_api_url()}/api/internal/ai-tasks/{task_id}/progress",
+                headers=worker_headers(),
+                json={"progress": progress, "phase": phase},
+            )
+            response.raise_for_status()
+            data = response.json()
+            return data if isinstance(data, dict) else {}
+    except httpx.HTTPError as exc:
+        logger.warning("Unable to report AI task %s progress (%s)", task_id, type(exc).__name__)
+        return {}
 async def fetch_task_payload(task_id: str) -> TaskPayload:
     async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         response = await client.get(
@@ -89,12 +103,16 @@ async def fetch_task_status(task_id: str) -> dict:
 
 
 async def generate_with_cancellation(payload: TaskPayload) -> dict | None:
+    await report_progress(payload.taskId, 25, "正在请求模型服务")
+    progress = 25
     generation = asyncio.create_task(generate(payload))
     try:
         while not generation.done():
             done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)
             if done:
                 return await generation
+            progress = min(85, progress + 3)
+            await report_progress(payload.taskId, progress, "正在生成内容")
             try:
                 state = await fetch_task_status(payload.taskId)
             except httpx.HTTPStatusError as exc:
@@ -159,6 +177,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
             raise
         if state.get("status") in {"COMPLETED", "FAILED", "CANCELLED"}:
             return True
+        await report_progress(message.taskId, 5, "准备任务")
 
         try:
             payload = await fetch_task_payload(message.taskId)
@@ -173,6 +192,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
             await report(message.taskId, "FAILED", error="Task payload is invalid")
             return True
 
+        await report_progress(message.taskId, 15, "已加载任务配置")
         if payload.existingOutput is not None:
             result = payload.existingOutput
         else:
@@ -187,6 +207,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
                 logger.info("AI task %s was cancelled while generating", message.taskId)
                 return True
 
+            await report_progress(message.taskId, 90, "正在保存生成结果")
             # Persist the generated output while the task is still RUNNING.
             # A retry can fetch this result and avoid paying for another call.
             persisted = await report(message.taskId, "RUNNING", output=result)
