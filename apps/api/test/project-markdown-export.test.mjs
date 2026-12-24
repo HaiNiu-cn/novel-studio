@@ -47,7 +47,7 @@ test("exports nested story outline and typed story bible entries", () => {
       { id: "second", parentId: null, title: "第二幕", summary: "局势升级", sortOrder: 1 },
     ],
     storyEntities: [
-      { type: "CHARACTER", name: "林澈", description: "主角", details: "来自北境\n擅长调查", sortOrder: 0 },
+      { type: "CHARACTER", name: "林澈", description: "主角", details: "来自北境\n擅长调查", sortOrder: 0, states: [{ label: "受伤", description: "左臂骨折", sortOrder: 0 }] },
       { type: "LOCATION", name: "雾港", description: "边境城市", details: "", sortOrder: 0 },
     ],
   });
