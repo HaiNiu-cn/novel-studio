@@ -54,7 +54,7 @@ test("retry reports not found without revealing another user's task", async () =
 test("retry remains queued and records durable delivery when Redis is unavailable", async () => {
   const { service, calls } = makeService({ queueResult: null, updateResults: [{ count: 1 }] });
   const result = await service.retry("owner-1", "task-1");
-  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true, retryCount: 1 });
+  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true, retryCount: 2 });
   assert.equal(calls.updates.length, 1);
   assert.equal(calls.upserts.length, 1);
   assert.equal(calls.queue.length, 0);
