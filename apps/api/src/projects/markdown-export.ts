@@ -43,7 +43,7 @@ export function htmlToMarkdown(input: string): string {
     .replace(/<a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi, (_tag, _quote: string, href: string, label: string) => {
       const text = label.replace(/<[^>]*>/g, "").trim();
       const url = safeMarkdownUrl(href);
-      return url && text ? "[" + text + "](<" + url + ">)" : text;
+      return url && text ? "[" + text + "](" + url + ")" : text;
     })
     .replace(/<img\b[^>]*>/gi, (tag) => {
       const src = tag.match(/\bsrc\s*=\s*(["'])(.*?)\1/i)?.[2];
