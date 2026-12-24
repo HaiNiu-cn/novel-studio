@@ -343,7 +343,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       if (activeCount >= plan.maxActiveTasks) {
         throw new HttpException(`当前套餐同时执行的 AI 任务不能超过 ${plan.maxActiveTasks} 个`, HttpStatus.TOO_MANY_REQUESTS);
       }
-      const input = task.input as { prompt?: unknown; context?: unknown };
+      const input = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+        ? task.input as { prompt?: unknown; context?: unknown }
+        : {};
       const estimatedReservedTokens = Math.ceil(
         ((typeof input.prompt === "string" ? input.prompt.length : 0) +
           (typeof input.context === "string" ? input.context.length : 0)) / 2,
@@ -433,7 +435,10 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     });
     if (!existing) throw new NotFoundException("AI 任务不存在");
     const inputRecord = existing.input && typeof existing.input === "object" && !Array.isArray(existing.input) ? existing.input as Record<string, unknown> : {};
-    const estimatedPromptTokens = Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 2);
+    const hasPromptContext = typeof inputRecord.prompt === "string" || typeof inputRecord.context === "string";
+    const estimatedPromptTokens = hasPromptContext
+      ? Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 2)
+      : undefined;
     const estimatedCompletionTokens = typeof outputRecord.text === "string" ? Math.ceil(outputRecord.text.length / 2) : undefined;
     const promptTokens = safeInteger(usage.prompt_tokens) ?? estimatedPromptTokens;
     const completionTokens = safeInteger(usage.completion_tokens) ?? estimatedCompletionTokens;
