@@ -49,13 +49,13 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
   });
 
   try {
-    const invalid = await request("/api/auth/login`, {
+    const invalid = await request("/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "not-an-email", password: "password123" }),
     });
     assert.equal(invalid.status, 400);
 
-    const login = await request("/api/auth/login`, {
+    const login = await request("/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "e2e-test-agent" },
       body: JSON.stringify({ email: "writer@example.com", password: "password123" }),
     });
@@ -63,31 +63,31 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     assert.equal((await login.json()).accessToken, "access");
     assert.equal(calls.find((call) => call.action === "login").metadata.userAgent, "e2e-test-agent");
 
-    const refresh = await request("/api/auth/refresh`, {
+    const refresh = await request("/api/auth/refresh", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: "r".repeat(48) }),
     });
     assert.equal(refresh.status, 201);
     assert.equal((await refresh.json()).refreshToken, "next-refresh");
 
-    const sessions = await request("/api/auth/sessions`);
+    const sessions = await request("/api/auth/sessions");
     assert.equal(sessions.status, 200);
     assert.deepEqual(await sessions.json(), [{ id: "session-1" }]);
     assert.equal(calls.find((call) => call.action === "sessions").ownerId, "user-1");
 
-    const logout = await request("/api/auth/logout`, { method: "POST" });
+    const logout = await request("/api/auth/logout", { method: "POST" });
     assert.equal(logout.status, 201);
     assert.equal((await logout.json()).success, true);
     assert.equal(calls.find((call) => call.action === "logout").ownerId, "user-1");
 
-    const resetRequest = await request("/api/auth/password-reset/request`, {
+    const resetRequest = await request("/api/auth/password-reset/request", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "writer@example.com" }),
     });
     assert.equal(resetRequest.status, 201);
     assert.equal(calls.find((call) => call.action === "reset-request").email, "writer@example.com");
 
-    const resetConfirm = await request("/api/auth/password-reset/confirm`, {
+    const resetConfirm = await request("/api/auth/password-reset/confirm", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: "t".repeat(48), password: "new-password-123" }),
     });
