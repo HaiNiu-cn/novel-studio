@@ -27,20 +27,20 @@ Requirements: Node.js 20+, pnpm 10+, Python 3.11+, and Docker Compose.
 7. In another terminal, start the web app: `pnpm --filter @novel-studio/web dev`.
 8. Start the worker with `docker compose up -d ai-worker`, or run it manually from `apps/ai-worker` after configuring `REDIS_URL`, `API_INTERNAL_URL`, and `AI_WORKER_SHARED_SECRET`.
 
-The web app is served at http://localhost:3000. The API readiness endpoint is http://localhost:4000/api/health; liveness is http://localhost:4000/api/health/live. The Next.js server-side API proxy uses `API_INTERNAL_URL` (default `http://localhost:4000`) to reach the NestJS API; keep this as a server-only variable, not a `NEXT_PUBLIC_` value.
+The web app is served at http://localhost:3000. The API readiness endpoint is http://localhost:4000/api/health; liveness is http://localhost:4000/api/health/live. The Next.js server-side API proxy uses `API_INTERNAL_URL` (default `http://localhost:4000`) to reach the NestJS API; keep this as a server-only variable, not a `NEXT_PUBLIC_` value. For a production single-host deployment, see [docs/production-deployment.md](docs/production-deployment.md) and `.env.production.example`.
 
 ## Current implementation
 
-- Email/password registration and login with 15-minute JWT access tokens.
-- Redis-backed registration and login rate limits.
-- User-scoped project, chapter, outline, and story-bible APIs; Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
-- Encrypted model configuration using AES-256-GCM.
-- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, authenticated cancellation, explicit retry, per-user concurrency/hourly quotas, an AI task history center with prompt/context/result inspection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
-- Python worker for OpenAI-compatible non-streaming chat completions, safe bounded provider retries, and evidence-oriented chapter consistency reviews.
-- Optional user-configured input/output token prices, per-task price snapshots, and estimated USD cost reporting.
-- Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
+- Email/password authentication with rotating refresh sessions, device/session revocation, password recovery, and Redis-backed rate limits.
+- Owner-scoped project, chapter, outline, story-bible, archive import/export, and DOCX import/export; DOCX round trips preserve supported rich text marks, headings, quotations, and list structure.
+- Encrypted model configuration using AES-256-GCM, cloud OpenAI-compatible inference, and an optional outbound Local Bridge for loopback-only Ollama/vLLM endpoints.
+- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, cancellation, retries, plan-based concurrency/hourly/monthly token entitlements, and usage/cost reporting.
+- Long-form story memory and cross-chapter retrieval for consistency tasks, with bounded context selection.
+- Owner-scoped audit events for sensitive project, account, model, and AI-task operations.
+- Optional Stripe Checkout/Billing Portal integration with signed webhook verification; paid plans are advertised only when price and quota configuration is complete.
+- Production startup checks, dependency readiness/liveness endpoints, provider DNS/IP validation, and safer local Compose defaults.
 
-Refresh-token rotation, account recovery, email verification, billing, audit events, advanced provenance-aware story-memory retrieval, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+See [docs/production-deployment.md](docs/production-deployment.md), [docs/BILLING.md](docs/BILLING.md), [docs/ai-task-lifecycle.md](docs/ai-task-lifecycle.md), [docs/roadmap.md](docs/roadmap.md), and [docs/security.md](docs/security.md).
 
 ## AI model setup
 
