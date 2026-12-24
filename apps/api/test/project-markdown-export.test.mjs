@@ -76,3 +76,19 @@ test("escapes markup in exported project and story labels", () => {
   assert.match(markdown, /&lt;img src=x&gt;/);
   assert.doesNotMatch(markdown, /<script>/);
 });
+
+test("exports story timeline events in their configured order", () => {
+  const markdown = renderProjectMarkdown({
+    title: "时间线作品", description: null, genre: null,
+    createdAt: new Date("2026-12-24T00:00:00.000Z"),
+    chapters: [],
+    timelineEvents: [
+      { storyDate: "第 2 年", title: "城门失守", summary: "战争开始", sortOrder: 2 },
+      { storyDate: "第 1 年", title: "主角出生", summary: "故事起点", sortOrder: 1 },
+    ],
+  });
+  assert.ok(markdown.indexOf("主角出生") < markdown.indexOf("城门失守"));
+  assert.match(markdown, /## 故事时间线/);
+  assert.match(markdown, /第 1 年/);
+  assert.match(markdown, /战争开始/);
+});
