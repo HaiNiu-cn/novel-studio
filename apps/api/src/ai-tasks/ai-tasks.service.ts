@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -20,7 +20,7 @@ return redis.call("XADD", KEYS[1], "*", "payload", ARGV[2])
 `;
 
 @Injectable()
-export class AiTasksService implements OnModuleDestroy {
+export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
 
   constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
@@ -124,25 +124,11 @@ export class AiTasksService implements OnModuleDestroy {
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
+      await tx.aITaskOutbox.create({ data: { taskId: task.id } });
       return { task, deduplicated: false };
     });
     const { task } = outcome;
     if (outcome.deduplicated) return { ...task, deduplicated: true };
-    try {
-      // Queue messages contain only an opaque task ID. Provider credentials and
-      // manuscript context are fetched over the authenticated internal API.
-      const queuedId = await this.redis.eval(
-        ENQUEUE_TASK_SCRIPT,
-        1,
-        AI_TASK_STREAM,
-        String(MAX_QUEUED_TASKS),
-        JSON.stringify({ taskId: task.id }),
-      );
-      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
-    } catch {
-      await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", phase: "队列失败", error: "任务队列暂不可用", completedAt: new Date() } });
-      throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
-    }
     return { ...task, deduplicated: false };
   }
   async getWorkerPayload(id: string) {
@@ -201,20 +187,17 @@ export class AiTasksService implements OnModuleDestroy {
       });
       const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true } });
       if (!task) throw new NotFoundException("AI 任务不存在");
+      if (changed.count === 1) {
+        await tx.aITaskOutbox.upsert({
+          where: { taskId: task.id },
+          create: { taskId: task.id },
+          update: { deliveredAt: null, attempts: 0, nextAttemptAt: new Date(), lastError: null },
+        });
+      }
       return { task, retried: changed.count === 1, retryLimitReached: task.retryCount >= MAX_RETRIES_PER_TASK };
     });
     const { task } = outcome;
     if (!outcome.retried) return { id: task.id, status: task.status, retried: false, retryLimitReached: outcome.retryLimitReached };
-    try {
-      const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: task.id }));
-      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
-    } catch {
-      await this.prisma.aITask.updateMany({
-        where: { id: task.id, ownerId, status: "QUEUED", retryCount: task.retryCount },
-        data: { status: "FAILED", phase: "重试队列失败", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
-      });
-      throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
-    }
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   async usageSummary(ownerId: string) {
