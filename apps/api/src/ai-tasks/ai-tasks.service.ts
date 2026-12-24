@@ -185,7 +185,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       if (plan.monthlyTokenLimit > 0) {
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
         const [usage, reservations] = await Promise.all([
-          tx.aITask.aggregate({ where: { ownerId, createdAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, status: "COMPLETED", completedAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
           tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
         ]);
         const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
