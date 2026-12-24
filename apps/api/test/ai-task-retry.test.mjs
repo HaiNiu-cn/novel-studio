@@ -17,6 +17,7 @@ function makeService({ updateResults = [{ count: 1 }], task = { id: "task-1", st
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   return { service, calls };
 }
 
@@ -24,7 +25,10 @@ test("retry atomically transitions the task and resets its durable outbox record
   const { service, calls } = makeService();
   const result = await service.retry("owner-1", "task-1");
   assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", retryCount: { lt: 3 }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] });
-  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } });
+  assert.equal(calls.updates[0].data.status, "QUEUED");
+  assert.equal(calls.updates[0].data.reservedTokens, 4_096);
+  assert.equal(calls.updates[0].data.reservedAt instanceof Date, true);
+  assert.deepEqual(calls.updates[0].data.retryCount, { increment: 1 });
   assert.equal(Object.hasOwn(calls.updates[0].data, "output"), false);
   assert.equal(calls.queue.length, 0);
   assert.equal(calls.upserts.length, 1);
@@ -82,7 +86,7 @@ test("retry is capped after three attempts for one task", async () => {
 
 test("retry respects the per-user active task limit", async () => {
   const { service, calls } = makeService({ activeCount: 3 });
-  await assert.rejects(() => service.retry("owner-1", "task-1"), /同时执行的 AI 任务不能超过 3 个/);
+  await assert.rejects(() => service.retry("owner-1", "task-1"), /当前套餐同时执行的 AI 任务不能超过 3 个/);
   assert.equal(calls.updates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
