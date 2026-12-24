@@ -13,7 +13,14 @@ export async function POST(request: NextRequest) {
   if (!upstream.ok) return NextResponse.json(data, { status: upstream.status });
 
   const response = NextResponse.json({ user: data.user, expiresIn: data.expiresIn });
-  response.cookies.set(REFRESH_COOKIE, data.refreshToken, {\n    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: data.refreshExpiresIn ?? 30 * 24 * 60 * 60,\n  });\n  response.cookies.set(ACCESS_COOKIE, data.accessToken, {
+  response.cookies.set(REFRESH_COOKIE, data.refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    maxAge: data.refreshExpiresIn ?? 30 * 24 * 60 * 60,
+  });
+  response.cookies.set(ACCESS_COOKIE, data.accessToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
