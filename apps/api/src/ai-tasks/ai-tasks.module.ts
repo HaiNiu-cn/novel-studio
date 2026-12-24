@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
+import { BillingModule } from "../billing/billing.module";
 import { ModelsModule } from "../models/models.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { AiTasksController } from "./ai-tasks.controller";
