@@ -229,6 +229,18 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     return null;
   }
 
+  async heartbeatLocalTask(ownerId: string, taskId: string) {
+    const result = await this.prisma.aITask.updateMany({
+      where: {
+        id: taskId, ownerId, status: "RUNNING",
+        modelConfig: { is: { provider: { in: ["ollama", "vllm"] } } },
+      },
+      data: { startedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException("本地任务不存在或已结束");
+    return { success: true };
+  }
+
   async completeLocalTask(ownerId: string, taskId: string, output: unknown, error?: string) {
     const task = await this.prisma.aITask.findFirst({
       where: {
