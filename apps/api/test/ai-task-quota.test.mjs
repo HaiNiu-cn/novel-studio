@@ -5,7 +5,7 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
-function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0" } = {}) {
+function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0", existingTask = null } = {}) {
   const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [], updates: [] };
   const tx = {
     $queryRaw: async (strings, ...values) => {
@@ -19,6 +19,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     storyMemory: { findMany: async () => [] },
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
+      findFirst: async (args) => { calls.idempotencyLookup = args; return existingTask; },
       create: async (args) => { calls.creates.push(args); return { id: "task-1", ...args.data, retryCount: 0 }; },
       updateMany: async (args) => { calls.updates.push(args); return { count: 1 }; },
     },
@@ -60,6 +61,18 @@ test("AI task creation locks owner and project, checks quotas, then enqueues", a
   assert.equal(result.id, "task-1");
 });
 
+
+test("AI task creation returns the existing task for a repeated owner idempotency key", async () => {
+  const existingTask = { id: "task-existing", type: "CONTINUE", status: "QUEUED", createdAt: new Date(), retryCount: 0 };
+  const { service, calls } = makeCreateService({ existingTask });
+  const result = await service.create("owner-1", { ...input, idempotencyKey: "same-request-key-123456" });
+  assert.deepEqual(calls.idempotencyLookup.where, { ownerId: "owner-1", idempotencyKey: "same-request-key-123456" });
+  assert.equal(result.id, "task-existing");
+  assert.equal(result.deduplicated, true);
+  assert.equal(calls.creates.length, 0);
+  assert.equal(calls.counts.length, 0);
+  assert.equal(calls.queue.length, 0);
+});
 test("queue failure only marks the still-queued task failed", async () => {
   const { service, calls } = makeCreateService({ queueResult: null });
   await assert.rejects(() => service.create("owner-1", input), /AI 任务队列暂不可用/);
