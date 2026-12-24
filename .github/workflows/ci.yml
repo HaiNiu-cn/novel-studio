@@ -55,6 +55,7 @@ jobs:
       - name: Validate production backup and restore scripts
         run: bash -n scripts/backup-production.sh scripts/restore-production.sh tests/backup-restore-smoke.sh
       - name: Exercise PostgreSQL and object-store backup/restore
+        timeout-minutes: 5
         run: bash tests/backup-restore-smoke.sh
       - name: Generate Prisma Client
         run: pnpm --filter @novel-studio/api db:generate
