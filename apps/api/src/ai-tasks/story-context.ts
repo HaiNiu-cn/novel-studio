@@ -1,5 +1,5 @@
 export type StoryContextOutlineNode = { id: string; parentId: string | null; title: string; summary: string; sortOrder: number };
-export type StoryContextEntity = { type: string; name: string; description: string; details: string; sortOrder: number };
+export type StoryContextEntity = { type: string; name: string; description: string; details: string; sortOrder: number; states?: { label: string; description: string; sortOrder: number; chapterTitle?: string | null }[] };
 export type StoryContextTimelineEvent = { storyDate: string; title: string; summary: string; sortOrder: number };
 export type StoryContextMemory = { type: string; status: string; title: string; content: string; sortOrder: number };
 
@@ -12,7 +12,7 @@ const TYPE_LABELS: Record<string, string> = {
   EVENT: "事件",
 };
 const MAX_STORY_CONTEXT_CHARS = 12_000;
-const MAX_ITEMS_PER_SECTION = 60;
+const MAX_ITEMS_PER_SECTION = 60;\n\nfunction relevanceTerms(query: string): string[] {\n  const normalized = query.toLocaleLowerCase();\n  const terms = new Set<string>();\n  for (const word of normalized.match(/[\\p{Script=Han}]{2,}|[a-z0-9_]{3,}/gu) ?? []) {\n    if (/[\\p{Script=Han}]/u.test(word)) {\n      for (let index = 0; index < word.length - 1; index += 1) terms.add(word.slice(index, index + 2));\n    } else if (!new Set(["the", "and", "for", "with", "that", "this", "from", "have", "will", "chapter", "story"]).has(word)) {\n      terms.add(word);\n    }\n  }\n  return [...terms].slice(0, 120);\n}\n\nfunction relevanceScore(value: string, terms: string[]): number {\n  const text = value.toLocaleLowerCase();\n  let score = 0;\n  for (const term of terms) if (text.includes(term)) score += term.length > 2 ? 2 : 1;\n  return score;\n}
 
 function clean(value: string, limit: number): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\s+/g, " ").trim().slice(0, limit);
@@ -70,7 +70,7 @@ export function buildProjectStoryContext(input: {
       append("· " + (TYPE_LABELS[type] ?? type));
       for (const entity of entities.filter((item) => item.type === type).sort((a, b) => a.sortOrder - b.sortOrder)) {
         append("- " + clean(entity.name, 180) + (entity.description ? "： " + clean(entity.description, 500) : ""));
-        if (entity.details) append("  " + clean(entity.details, 800));
+        if (entity.details) append("  " + clean(entity.details, 800));\n        for (const state of (entity.states ?? []).slice(0, 12).sort((a, b) => a.sortOrder - b.sortOrder)) {\n          append("  · 状态" + (state.chapterTitle ? "（" + clean(state.chapterTitle, 100) + "）" : "") + "：" + clean(state.label, 160) + (state.description ? " — " + clean(state.description, 500) : ""));\n        }
       }
     }
   }
@@ -135,7 +135,42 @@ export function buildChapterContinuityContext(
 
 export type StoryContextChapter = { title: string; content: string; sortOrder: number };
 
-export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
+
+export function buildRelevantConsistencyContext(chapters: StoryContextChapter[], query: string): string {
+  const terms = relevanceTerms(query);
+  const ranked = chapters.map((chapter, index) => {
+    const plain = chapter.content
+      .slice(0, 12_000)
+      .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
+      .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
+      .replace(/<br\\s*\\/?>/gi, "\\n")
+      .replace(/<\\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\\n")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;|&#160;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\\\"")
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/\\s+/g, " ")
+      .trim();
+    return { chapter, index, plain, score: relevanceScore(chapter.title + " " + plain, terms) };
+  }).filter((item) => item.plain);
+  ranked.sort((a, b) => b.score - a.score || b.chapter.sortOrder - a.chapter.sortOrder || a.index - b.index);
+
+  const lines = ["【跨章节连续性参考】以下摘录按与当前章节及任务的相关度排序。摘录可能不完整；仅将其作为证据来源，不要把推测当作事实。"];
+  let remaining = 14_000;
+  for (const item of ranked.slice(0, 24)) {
+    if (remaining <= 0) break;
+    const excerpt = item.plain.slice(0, Math.min(900, Math.max(0, remaining - 80)));
+    if (!excerpt) break;
+    const line = "第 " + item.chapter.sortOrder + " 章《" + clean(item.chapter.title, 120) + "》" + (item.score ? "（相关度 " + item.score + "）" : "") + "：" + excerpt;
+    lines.push(line);
+    remaining -= line.length + 1;
+  }
+  return lines.join("\\n").slice(0, 14_000);
+}
+\nexport function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
   const lines = [
     "【跨章节连续性参考】以下是本作品其他章节的有限摘录，可能不完整。仅将其作为证据来源；不要把推测当作事实。",
   ];
