@@ -132,3 +132,5 @@ The AI worker is in `apps/ai-worker`. Run it with `uvicorn novel_worker.main:app
 - `POST /api/internal/ai-tasks/:id/progress` is restricted to the worker shared secret; it accepts progress from 0–99 only while a task is running and cannot overwrite a higher persisted progress value.
 
 - AI task list/detail responses may include `providerModel`, `promptTokens`, `completionTokens`, `totalTokens`, and `latencyMs`; fields remain null when a provider omits usage data. These are telemetry values, not a billing calculation.
+
+- `POST /api/models/test-connection` performs a bounded `GET /models` request using the supplied temporary credentials. The endpoint does not persist the API key, does not follow redirects, pins the resolved address, and is subject to the same production public-HTTPS restrictions as saved model configurations.
