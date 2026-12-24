@@ -17,8 +17,9 @@ Subscribe to these events:
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
 - `invoice.payment_failed`
+- `invoice.payment_succeeded` (or `invoice.paid`)
 
-The webhook verifies the timestamped Stripe HMAC signature against the raw request body. Keep the webhook secret private. Do not disable signature verification.
+The webhook verifies the timestamped Stripe HMAC signature against the raw request body. Keep the webhook secret private. Do not disable signature verification. Each Stripe event ID is recorded in a delivery ledger; completed duplicate deliveries are acknowledged without reapplying state changes. Concurrent deliveries receive a retryable response while the first attempt is processing, and failed attempts remain retryable. Subscription updates are ordered by Stripe's event creation time so an older delivery cannot overwrite a newer provider state. Event payloads are not persisted.
 
 ## Entitlement settings
 
@@ -32,6 +33,7 @@ The webhook verifies the timestamped Stripe HMAC signature against the raw reque
 
 - Stripe Checkout and Billing Portal are hosted by Stripe. Novel Studio does not collect or store card numbers.
 - A successful redirect from Checkout does not activate a plan; the signed subscription webhook is authoritative.
+- The webhook ledger stores event IDs, types, timestamps, attempt counts, and processing status, but not customer payloads or payment details.
 - `past_due` subscriptions retain their current entitlement during the payment-recovery window; cancellation or an unpaid terminal state returns the account to Free.
 - The usage page reports completed tokens separately from tokens reserved by active tasks.
 - Configure Stripe test-mode keys and webhook forwarding in staging before enabling live prices.
