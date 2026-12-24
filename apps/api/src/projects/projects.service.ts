@@ -56,6 +56,10 @@ export class ProjectsService {
           orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
           select: { type: true, name: true, description: true, details: true, sortOrder: true },
         },
+        timelineEvents: {
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          select: { storyDate: true, title: true, summary: true, sortOrder: true },
+        },
       },
     });
     if (!project) throw new NotFoundException("作品不存在");
