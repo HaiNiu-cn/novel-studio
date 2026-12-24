@@ -1,4 +1,4 @@
-import { IsInt, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsInt, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class UpdateTaskProgressDto {
   @IsInt()
@@ -8,6 +8,7 @@ export class UpdateTaskProgressDto {
 
   @IsString()
   @MinLength(1)
+  @Matches(/\S/)
   @MaxLength(120)
   phase!: string;
 }
