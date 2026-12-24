@@ -46,7 +46,7 @@ test("retry reports not found without revealing another user's task", async () =
 test("queue failure returns the retried task to FAILED", async () => {
   const { service, calls } = makeService({ queueResult: null, updateResults: [{ count: 1 }, { count: 1 }] });
   await assert.rejects(() => service.retry("owner-1", "task-1"), /AI 任务队列暂不可用/);
-  assert.deepEqual(calls.updates[1].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED" });
+  assert.deepEqual(calls.updates[1].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED", retryCount: 1 });
   assert.equal(calls.updates[1].data.status, "FAILED");
   assert.deepEqual(calls.updates[1].data.retryCount, { decrement: 1 });
 });
