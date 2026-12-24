@@ -61,6 +61,18 @@ export function StoryTimelinePanel({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
 
+  async function moveEvent(item: TimelineEvent, direction: "UP" | "DOWN") {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/timeline/${encodeURIComponent(item.id)}/reorder`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ direction }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "调整时间线顺序失败");
+      if (data.moved) await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "调整时间线顺序失败"); }
+    finally { setBusy(false); }
+  }
   async function deleteEvent(item: TimelineEvent) {
     if (!window.confirm(`删除时间线事件「${item.title}」？`)) return;
     setBusy(true); setError("");
@@ -93,6 +105,8 @@ export function StoryTimelinePanel({ projectId }: { projectId: string }) {
           {item.summary && <p>{item.summary}</p>}
         </div>
         <div className="story-item-actions">
+          <button className="text-button" disabled={busy || index === 0} aria-label={`将${item.title}上移`} onClick={() => void moveEvent(item, "UP")}>上移</button>
+          <button className="text-button" disabled={busy || index === events.length - 1} aria-label={`将${item.title}下移`} onClick={() => void moveEvent(item, "DOWN")}>下移</button>
           <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改事件名称", item.title); if (value?.trim()) void updateEvent(item, { title: value.trim() }); }}>改名</button>
           <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改事件摘要", item.summary); if (value !== null) void updateEvent(item, { summary: value }); }}>修改摘要</button>
           <button className="text-button danger-text" disabled={busy} onClick={() => deleteEvent(item)}>删除</button>
