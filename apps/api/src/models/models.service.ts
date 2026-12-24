@@ -50,7 +50,13 @@ export class ModelsService {
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new BadRequestException("模型服务地址必须是有效的 HTTP(S) URL，且不能包含凭据、查询参数或片段");
     }
-    if (provider === "ollama" || provider === "vllm") {\n      const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");\n      if (url.protocol !== "http:" || !["127.0.0.1", "::1"].includes(host)) {\n        throw new BadRequestException("本地模型地址只能使用本机回环地址 HTTP；请勿填写公网或局域网地址");\n      }\n      return url.toString().replace(/\\/$/, "");\n    }\n    if (process.env.NODE_ENV === "production") {
+    if (provider === "ollama" || provider === "vllm") {
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      if (url.protocol !== "http:" || !["127.0.0.1", "::1"].includes(host)) {
+        throw new BadRequestException("本地模型地址只能使用本机回环地址 HTTP；请勿填写公网或局域网地址");
+      }
+      return url.toString().replace(/\/$/, "");
+    }\n    if (process.env.NODE_ENV === "production") {
       const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
       if (url.protocol !== "https:" || host === "localhost" || host.endsWith(".localhost") ||
           host.endsWith(".local") || host.endsWith(".internal")) {
@@ -71,7 +77,11 @@ export class ModelsService {
   }
 
   async testConnection(input: TestModelConnectionDto) {
-    const baseUrl = await this.validateBaseUrl(input.baseUrl);
+    if (input.provider === "ollama" || input.provider === "vllm") {
+      await this.validateBaseUrl(input.baseUrl, input.provider);
+      return { success: false, message: "本地模型连接由 Local Bridge 客户端检测，云端 API 不会访问你的本机地址" };
+    }
+    const baseUrl = await this.validateBaseUrl(input.baseUrl, input.provider);
     const url = new URL(baseUrl);
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const addresses = isIP(hostname) ? [{ address: hostname }] : await lookup(hostname, { all: true, verbatim: true });
