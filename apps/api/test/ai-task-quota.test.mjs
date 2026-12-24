@@ -114,3 +114,12 @@ test("local model tasks require a recently active bridge", async () => {
   assert.equal(calls.creates.length, 0);
   assert.equal(calls.outboxCreates.length, 0);
 });
+
+test("monthly token quotas include estimated input and output reservations", async () => {
+  const { service, calls } = makeCreateService();
+  service.models = { getForTask: async () => ({ id: "model-1", provider: "openai-compatible" }) };
+  service.plans = { getLimits: () => ({ key: "creator", maxActiveTasks: 6, maxTasksPerHour: 100, monthlyTokenLimit: 1000 }) };
+  await assert.rejects(() => service.create("owner-1", input), /月度 Token 用量上限/);
+  assert.equal(calls.creates.length, 0);
+  assert.equal(calls.outboxCreates.length, 0);
+});
