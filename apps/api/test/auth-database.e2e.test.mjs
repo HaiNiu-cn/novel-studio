@@ -19,24 +19,29 @@ const { PrismaService } = require("../dist/prisma/prisma.service.js");
 test("real HTTP auth flow persists accounts and rotates/revokes database sessions", { timeout: 45_000, skip: !process.env.DATABASE_URL }, async () => {
   const email = `e2e-${randomBytes(12).toString("hex")}@example.test`;
   const password = "e2e-long-password-123";
-  const moduleRef = await Test.createTestingModule({
-    imports: [PrismaModule, JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET, signOptions: { expiresIn: "15m" } })],
-    controllers: [AuthController],
-    providers: [AuthService, AuthGuard, { provide: AuthRateLimitGuard, useValue: { canActivate: () => true } }],
-  }).compile();
-  const app = moduleRef.createNestApplication();
-  app.setGlobalPrefix("api");
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
-  await app.listen(0, "127.0.0.1");
-  const prisma = app.get(PrismaService);
-  const address = app.getHttpServer().address();
-  const baseUrl = `http://127.0.0.1:${address.port}`;
-  const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: { connection: "close", ...(init.headers ?? {}) },
-    signal: AbortSignal.timeout(8_000),
-  });
+  let moduleRef;
+  let app;
+  let prisma;
+
   try {
+    moduleRef = await Test.createTestingModule({
+      imports: [PrismaModule, JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET, signOptions: { expiresIn: "15m" } })],
+      controllers: [AuthController],
+      providers: [AuthService, AuthGuard, { provide: AuthRateLimitGuard, useValue: { canActivate: () => true } }],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix("api");
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.listen(0, "127.0.0.1");
+    prisma = app.get(PrismaService);
+    const address = app.getHttpServer().address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { connection: "close", ...(init.headers ?? {}) },
+      signal: AbortSignal.timeout(8_000),
+    });
+
     const registration = await request("/api/auth/register", {
       method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "novel-studio-db-e2e" },
       body: JSON.stringify({ email, password, displayName: "E2E Writer" }),
@@ -85,9 +90,15 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
     });
     assert.equal(revoked.status, 401);
   } finally {
-    await prisma.user.deleteMany({ where: { email } });
-    app.getHttpServer().closeAllConnections?.();
-    app.getHttpServer().closeIdleConnections?.();
-    await app.close();
+    if (prisma) {
+      await prisma.user.deleteMany({ where: { email } }).catch(() => undefined);
+    }
+    if (app) {
+      app.getHttpServer().closeAllConnections?.();
+      app.getHttpServer().closeIdleConnections?.();
+      await app.close().catch(() => undefined);
+    } else if (moduleRef) {
+      await moduleRef.close().catch(() => undefined);
+    }
   }
 });
