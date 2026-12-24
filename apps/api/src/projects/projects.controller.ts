@@ -27,7 +27,7 @@ export class ProjectsController {
 
   @Post("import/docx")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
-  importDocx(@Req() request: AuthenticatedRequest, @UploadedFile() file?: Express.Multer.File) {
+  importDocx(@Req() request: AuthenticatedRequest, @UploadedFile() file?: { buffer: Buffer; originalname: string; mimetype: string }) {
     if (!file) throw new BadRequestException("请选择 DOCX 文件");
     return this.projects.importDocx(request.user.sub, file);
   }
