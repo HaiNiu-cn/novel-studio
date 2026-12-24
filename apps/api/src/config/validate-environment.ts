@@ -57,6 +57,21 @@ export function validateProductionEnvironment(): void {
   validateUrl("REDIS_URL", requireValue("REDIS_URL"), ["redis:", "rediss:"]);
   validateUrl("AI_WORKER_URL", requireValue("AI_WORKER_URL"), ["http:", "https:"]);
 
+  const stripeSecret = process.env.STRIPE_SECRET_KEY?.trim();
+  const stripeWebhook = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  const creatorPrice = process.env.STRIPE_CREATOR_PRICE_ID?.trim();
+  const studioPrice = process.env.STRIPE_STUDIO_PRICE_ID?.trim();
+  if (stripeSecret || stripeWebhook || creatorPrice || studioPrice) {
+    if (!stripeSecret || !stripeWebhook) throw new Error("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be configured together");
+    validateUrl("APP_PUBLIC_URL", requireValue("APP_PUBLIC_URL"), ["https:"]);
+    if (creatorPrice && (!process.env.PLAN_CREATOR_MAX_ACTIVE_TASKS || !process.env.PLAN_CREATOR_MAX_TASKS_PER_HOUR || !process.env.PLAN_CREATOR_MONTHLY_TOKEN_LIMIT)) {
+      throw new Error("Creator price requires all PLAN_CREATOR_* quota settings");
+    }
+    if (studioPrice && (!process.env.PLAN_STUDIO_MAX_ACTIVE_TASKS || !process.env.PLAN_STUDIO_MAX_TASKS_PER_HOUR || !process.env.PLAN_STUDIO_MONTHLY_TOKEN_LIMIT)) {
+      throw new Error("Studio price requires all PLAN_STUDIO_* quota settings");
+    }
+  }
+
   const rawPort = process.env.API_PORT?.trim() || "4000";
   const port = Number(rawPort);
   if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
