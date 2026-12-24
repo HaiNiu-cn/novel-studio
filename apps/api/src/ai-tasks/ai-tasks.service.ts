@@ -39,8 +39,8 @@ export class AiTasksService implements OnModuleDestroy {
       // Serialize quota checks and task creation for this owner.
       await this.lockOwner(tx, ownerId);
       if (input.projectId) {
-        const projects = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Project" WHERE "id" = ${input.projectId} AND "ownerId" = ${ownerId} AND "status" <> 'DELETED' FOR UPDATE`;
-        if (!projects.length) throw new NotFoundException("作品不存在");
+        const project = await tx.project.findFirst({ where: { id: input.projectId, ownerId, status: { not: "DELETED" } }, select: { id: true } });
+        if (!project) throw new NotFoundException("作品不存在");
       }
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
       if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
