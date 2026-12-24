@@ -48,7 +48,7 @@
 
 ## Security alert delivery
 
-- Failed password logins, authentication rate-limit threshold crossings, and refresh-token reuse are emitted as structured security events.
+- Failed password logins are written as structured security events; repeated attempts trigger a webhook alert when the configured rate-limit threshold is crossed. Refresh-token reuse also triggers an alert.
 - Configure the optional `SECURITY_ALERT_WEBHOOK_URL` with an HTTPS endpoint to forward events to an operations alert receiver. Without it, events remain in structured application logs.
 - Alert payloads include an event name, timestamp, source IP when available, and a short one-way email fingerprint; they do not include passwords, access tokens, or raw email addresses.
 - Webhook delivery has a five-second timeout and does not block authentication responses. Monitor application logs for delivery failures.
