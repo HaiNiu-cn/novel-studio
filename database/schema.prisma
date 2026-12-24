@@ -92,6 +92,7 @@ model Chapter {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   versions    ChapterVersion[]
+  characterStates CharacterState[]
   @@index([projectId, sortOrder])
 }
 
@@ -173,6 +174,7 @@ model StoryEntity {
   sortOrder   Int             @default(0)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  states      CharacterState[]
   @@index([projectId, type, sortOrder])
 }
 
@@ -187,4 +189,19 @@ model TimelineEvent {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([projectId, sortOrder])
+}
+
+model CharacterState {
+  id              String      @id @default(cuid())
+  characterId     String
+  character       StoryEntity @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  chapterId       String?
+  chapter         Chapter?    @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  label           String
+  description     String      @default("") @db.Text
+  sortOrder       Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  @@index([characterId, sortOrder])
+  @@index([chapterId])
 }
