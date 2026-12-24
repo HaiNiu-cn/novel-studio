@@ -112,6 +112,12 @@ class LocalBridge:
             "latencyMs": max(0, round((time.perf_counter() - started) * 1000)),
         }
 
+    async def _heartbeat(self, task_id: str) -> None:
+        while True:
+            await asyncio.sleep(60)
+            response = await self.client.post(f"/api/internal/local-bridge/tasks/{task_id}/heartbeat", json={})
+            response.raise_for_status()
+
     async def run(self) -> None:
         print("Novel Studio Local Bridge started. Local model traffic stays on this device.")
         while True:
@@ -127,7 +133,15 @@ class LocalBridge:
                     await asyncio.sleep(self.poll_interval)
                     continue
                 try:
-                    output = await self._generate(task)
+                    heartbeat = asyncio.create_task(self._heartbeat(task_id))
+                    try:
+                        output = await self._generate(task)
+                    finally:
+                        heartbeat.cancel()
+                        try:
+                            await heartbeat
+                        except asyncio.CancelledError:
+                            pass
                     completed = await self.client.post(
                         f"/api/internal/local-bridge/tasks/{task_id}/complete",
                         json={"output": output},
