@@ -33,10 +33,10 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
     throw new Error("生成时间较长，任务仍在后台运行；可稍后查看任务状态。");
   }
 
-  async function run(type: "CONTINUE" | "POLISH" | "EXPAND") {
+  async function run(type: "CONTINUE" | "POLISH" | "EXPAND" | "CONSISTENCY_CHECK") {
     setBusy(true); setError(""); setTask(null);
     try {
-      const prompt = instruction.trim() || (type === "CONTINUE" ? "请接着当前章节继续写作，保持人物、叙事视角和语言风格一致。" : type === "POLISH" ? "请润色当前章节，提升语言流畅度和表现力，保持原有情节与事实。" : "请扩写当前章节，补充必要的细节、动作和环境描写。");
+      const prompt = instruction.trim() || (type === "CONTINUE" ? "请接着当前章节继续写作，保持人物、叙事视角和语言风格一致。" : type === "POLISH" ? "请润色当前章节，提升语言流畅度和表现力，保持原有情节与事实。" : type === "EXPAND" ? "请扩写当前章节，补充必要的细节、动作和环境描写。" : "请检查当前章节与本作品设定、时间线及其他章节之间的一致性。列出明确矛盾、潜在风险、引用证据和建议，不要改写正文。");
       const response = await fetch("/api/ai-tasks", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, prompt, context, projectId, chapterId }),
@@ -86,6 +86,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("CONTINUE")}>接着写</button>
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("POLISH")}>润色</button>
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("EXPAND")}>扩写</button>
+      <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("CONSISTENCY_CHECK")}>检查章节一致性</button>
       {busy && <span className="quiet">正在生成，请稍候…</span>}
       {task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
       {task && (task.retryCount ?? 0) < 3 && (task.status === "FAILED" || (task.status === "CANCELLED" && !task.startedAt)) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
