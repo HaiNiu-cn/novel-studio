@@ -55,6 +55,7 @@ enum AITaskType {
   OUTLINE
   CHARACTER
   WORLD_BUILD
+  CONSISTENCY_CHECK
 }
 
 model User {
