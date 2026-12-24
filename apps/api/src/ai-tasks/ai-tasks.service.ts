@@ -208,16 +208,20 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   }
 
   async cancel(ownerId: string, id: string) {
-    const result = await this.prisma.aITask.updateMany({
-      where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
-      data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize cancellation with retries and submissions for the same owner.
+      await this.lockOwner(tx, ownerId);
+      const result = await tx.aITask.updateMany({
+        where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
+        data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date() },
+      });
+      const task = await tx.aITask.findFirst({
+        where: { id, ownerId },
+        select: { id: true, status: true },
+      });
+      if (!task) throw new NotFoundException("AI 任务不存在");
+      return { id: task.id, status: task.status, cancelled: result.count === 1 };
     });
-    const task = await this.prisma.aITask.findFirst({
-      where: { id, ownerId },
-      select: { id: true, status: true },
-    });
-    if (!task) throw new NotFoundException("AI 任务不存在");
-    return { id: task.id, status: task.status, cancelled: result.count === 1 };
   }
 
   async retry(ownerId: string, id: string) {
