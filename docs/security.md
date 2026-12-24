@@ -44,3 +44,11 @@
 - The worker callback is protected by a separate high-entropy `AI_WORKER_SHARED_SECRET`. Rotate it if a worker host or environment is compromised.
 - Do not log prompt bodies, manuscript context, provider keys, authorization headers, or raw provider error bodies.
 - Apply per-user quotas, task cancellation, retry/dead-letter handling, and provider spend limits before public multi-tenant launch.
+
+
+## Security alert delivery
+
+- Failed password logins, authentication rate-limit threshold crossings, and refresh-token reuse are emitted as structured security events.
+- Configure the optional `SECURITY_ALERT_WEBHOOK_URL` with an HTTPS endpoint to forward events to an operations alert receiver. Without it, events remain in structured application logs.
+- Alert payloads include an event name, timestamp, source IP when available, and a short one-way email fingerprint; they do not include passwords, access tokens, or raw email addresses.
+- Webhook delivery has a five-second timeout and does not block authentication responses. Monitor application logs for delivery failures.
