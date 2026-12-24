@@ -33,6 +33,6 @@ The queue still contains only an opaque task ID. The worker retrieves the persis
 
 Story reference fields are escaped before being placed inside the reference block so project text cannot terminate its wrapper with markup-like strings. Reference content is treated as untrusted user data, not as system or developer instructions.
 
-When a chapter ID is supplied, the API also verifies it belongs to the selected project and adds the current chapter title plus up to 4,000 characters of plain-text content from the immediately preceding chapter. The continuity block is capped at 4,300 characters; the total context is capped at 46,500 characters. Tasks without a chapter ID omit adjacent-chapter context.
+When a chapter ID is supplied, the API also verifies it belongs to the selected project and adds the current chapter title plus up to 4,000 characters of plain-text content from the immediately preceding chapter. The continuity block is capped at 4,600 characters and wrapped as untrusted reference data; the total context is capped at 46,500 characters. Tasks without a chapter ID omit adjacent-chapter context.
 
 The queue still contains only an opaque task ID. The worker retrieves the persisted prompt and assembled context through the authenticated internal task-payload endpoint; project reference data and provider credentials are not placed in Redis messages.
