@@ -93,3 +93,14 @@ test("a task remains queued when Redis is unavailable because delivery is durabl
   assert.equal(calls.updates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
+
+test("local Ollama tasks bypass the cloud outbox and are claimed by a bridge", async () => {
+  const { service, calls } = makeCreateService();
+  service.models = { getForTask: async () => ({
+    id: "model-1", provider: "ollama", baseUrl: "http://127.0.0.1:11434", model: "llama3.1", apiKey: "",
+  }) };
+  const result = await service.create("owner-1", input);
+  assert.equal(result.localExecution, true);
+  assert.equal(result.status, "QUEUED");
+  assert.equal(calls.outboxCreates.length, 0);
+});
