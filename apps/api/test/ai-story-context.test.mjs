@@ -182,3 +182,16 @@ test("story context includes unresolved and resolved foreshadowing with safe bou
   assert.equal((context.match(/<story_reference_data>/g) ?? []).length, 1);
   assert.equal((context.match(/<\/story_reference_data>/g) ?? []).length, 1);
 });
+
+test("consistency review context sanitizes markup, orders chapters, and stays bounded", () => {
+  const chapters = [
+    { title: "第二章", sortOrder: 2, content: "<p>她的眼睛仍然是蓝色。</p><script>alert(1)</script>" },
+    { title: "第一章", sortOrder: 1, content: "<p>她有一双蓝眼睛。</p>" },
+  ];
+  const result = buildConsistencyReviewContext(chapters);
+  assert.ok(result.indexOf("第一章") < result.indexOf("第二章"));
+  assert.match(result, /她有一双蓝眼睛/);
+  assert.match(result, /她的眼睛仍然是蓝色/);
+  assert.equal(result.includes("alert(1)"), false);
+  assert.ok(result.length <= 14_000);
+});
