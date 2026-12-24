@@ -32,7 +32,7 @@ test("audit interceptor records mutation metadata without request bodies", async
     auditLog: { create: async (args) => { recorded = args.data; return args.data; } },
   });
   const ctx = context();
-  assert.equal(await lastValueFrom(interceptor.intercept(ctx.value, { handle: () => of({ ok: true }) })), { ok: true });
+  assert.deepEqual(await lastValueFrom(interceptor.intercept(ctx.value, { handle: () => of({ ok: true }) })), { ok: true });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(recorded.userId, "user-1");
   assert.equal(recorded.action, "POST /projects/:projectId");
