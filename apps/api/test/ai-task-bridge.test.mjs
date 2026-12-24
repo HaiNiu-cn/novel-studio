@@ -52,3 +52,13 @@ test("local bridge cannot complete a task outside its owner's scope", async () =
   service.prisma = { aITask: { findFirst: async () => null } };
   await assert.rejects(service.completeLocalTask("user-1", "foreign-task", { text: "x" }), NotFoundException);
 });
+
+test("local bridge heartbeat extends only an active task owned by the bridge account", async () => {
+  let query;
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: { updateMany: async (args) => { query = args; return { count: 1 }; } } };
+  assert.deepEqual(await service.heartbeatLocalTask("user-1", "task-1"), { success: true });
+  assert.equal(query.where.ownerId, "user-1");
+  assert.equal(query.where.id, "task-1");
+  assert.equal(query.data.startedAt instanceof Date, true);
+});
