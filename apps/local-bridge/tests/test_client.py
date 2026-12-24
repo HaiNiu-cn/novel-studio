@@ -1,5 +1,4 @@
 import pytest
-
 from novel_bridge.client import _validate_api_url, _validate_local_model_url
 from novel_bridge.prompts import build_messages
 
