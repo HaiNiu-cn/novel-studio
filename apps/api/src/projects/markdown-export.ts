@@ -26,9 +26,32 @@ function decodeEntities(value: string): string {
   });
 }
 
+function safeMarkdownUrl(raw: string): string | null {
+  const url = decodeEntities(raw.trim());
+  if (!url || /[\\u0000-\\u0020<>]/.test(url)) return null;
+  if (/^(https?:|mailto:)/i.test(url)) return encodeURI(url).replace(/\\(/g, "%28").replace(/\\)/g, "%29");
+  if (/^(\\/|\\.\\.?\\/|#)/.test(url) && !url.startsWith("//")) {
+    return encodeURI(url).replace(/\\(/g, "%28").replace(/\\)/g, "%29");
+  }
+  return null;
+}
+
 export function htmlToMarkdown(input: string): string {
   if (!input) return "";
   let value = input
+    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "")
+    .replace(/<a\\b[^>]*\\bhref\\s*=\\s*(["'])(.*?)\\1[^>]*>([\\s\\S]*?)<\\/a\\s*>/gi, (_tag, _quote: string, href: string, label: string) => {
+      const text = label.replace(/<[^>]*>/g, "").trim();
+      const url = safeMarkdownUrl(href);
+      return url && text ? "[" + text + "](<" + url + ">)" : text;
+    })
+    .replace(/<img\\b[^>]*>/gi, (tag) => {
+      const src = tag.match(/\\bsrc\\s*=\\s*(["'])(.*?)\\1/i)?.[2];
+      if (!src) return "";
+      const url = safeMarkdownUrl(src);
+      const alt = tag.match(/\\balt\\s*=\\s*(["'])(.*?)\\1/i)?.[2] ?? "";
+      return url ? "![" + alt.replace(/\\]/g, "\\\\]") + "](<" + url + ">)" : "";
+    })
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .replace(/<h([1-6])\b[^>]*>/gi, (_tag, level: string) => `\n${"#".repeat(Number(level))} `)
