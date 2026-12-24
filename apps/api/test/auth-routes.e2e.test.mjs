@@ -21,6 +21,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     resetPassword: async (token, password) => { calls.push({ action: "reset-confirm", token, password }); return { success: true }; },
   };
 
+  console.log("[auth-routes-e2e] compiling test module");
   const moduleRef = await Test.createTestingModule({
     controllers: [AuthController],
     providers: [
@@ -36,6 +37,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     ],
   }).compile();
 
+  console.log("[auth-routes-e2e] test module compiled");
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix("api");
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
