@@ -4,6 +4,9 @@ export class UpdateModelConfigDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(80)
   name?: string;
 
+  @IsOptional() @IsString() @MaxLength(40)
+  provider?: string;
+
   @IsOptional() @IsUrl({ require_tld: false }) @MaxLength(500)
   baseUrl?: string;
 
