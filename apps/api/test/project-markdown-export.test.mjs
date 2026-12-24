@@ -12,6 +12,13 @@ test("converts editor HTML to readable Markdown and decodes entities", () => {
   );
 });
 
+test("preserves safe links and images while stripping unsafe link protocols", () => {
+  assert.equal(
+    htmlToMarkdown('<p><a href="https://example.com/story?a=1&amp;b=2"><strong>参考资料</strong></a> <a href="javascript:alert(1)">不安全链接</a></p><img src="/uploads/cover.png" alt="封面">'),
+    '[参考资料](https://example.com/story?a=1&b=2) 不安全链接\n\n![封面](/uploads/cover.png)',
+  );
+});
+
 test("removes embedded script and style content from exported text", () => {
   assert.equal(htmlToMarkdown("<p>正文</p><script>alert(1)</script><style>.x{}</style>"), "正文");
   assert.equal(htmlToMarkdown("<p>Literal &lt;script&gt; is text</p>"), "Literal &lt;script&gt; is text");

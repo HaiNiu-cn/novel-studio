@@ -26,12 +26,34 @@ function decodeEntities(value: string): string {
   });
 }
 
+function safeMarkdownUrl(raw: string): string | null {
+  const url = decodeEntities(raw.trim());
+  if (!url || /[\u0000-\u0020<>]/.test(url)) return null;
+  if (/^(https?:|mailto:)/i.test(url)) return encodeURI(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  if (/^(\/|\.{1,2}\/|#)/.test(url) && !url.startsWith("//")) {
+    return encodeURI(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  }
+  return null;
+}
+
 export function htmlToMarkdown(input: string): string {
   if (!input) return "";
   let value = input
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi, (_tag, _quote: string, href: string, label: string) => {
+      const text = label.replace(/<[^>]*>/g, "").trim();
+      const url = safeMarkdownUrl(href);
+      return url && text ? "[" + text + "](" + url + ")" : text;
+    })
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = tag.match(/\bsrc\s*=\s*(["'])(.*?)\1/i)?.[2];
+      if (!src) return "";
+      const url = safeMarkdownUrl(src);
+      const alt = tag.match(/\balt\s*=\s*(["'])(.*?)\1/i)?.[2] ?? "";
+      return url ? "![" + alt.replace(/\]/g, "\\]") + "](" + url + ")" : "";
+    })
     .replace(/<br\s*\/?\s*>/gi, "\n")
-    .replace(/<h([1-6])\b[^>]*>/gi, (_tag, level: string) => `\n${"#".repeat(Number(level))} `)
+    .replace(/<h([1-6])\b[^>]*>/gi, (_tag, level: string) => "\n" + "#".repeat(Number(level)) + " ")
     .replace(/<\/h[1-6]\s*>/gi, "\n\n")
     .replace(/<(p|div)\b[^>]*>/gi, "")
     .replace(/<\/(p|div)\s*>/gi, "\n\n")
@@ -43,10 +65,10 @@ export function htmlToMarkdown(input: string): string {
     .replace(/<\/(strong|b)\s*>/gi, "**")
     .replace(/<(em|i)\b[^>]*>/gi, "*")
     .replace(/<\/(em|i)\s*>/gi, "*")
-    .replace(/<code\b[^>]*>/gi, "`")
-    .replace(/<\/code\s*>/gi, "`")
-    .replace(/<pre\b[^>]*>/gi, "\n\n```\n")
-    .replace(/<\/pre\s*>/gi, "\n```\n\n")
+    .replace(/<code\b[^>]*>/gi, String.fromCharCode(96))
+    .replace(/<\/code\s*>/gi, String.fromCharCode(96))
+    .replace(/<pre\b[^>]*>/gi, "\n\n" + String.fromCharCode(96).repeat(3) + "\n")
+    .replace(/<\/pre\s*>/gi, "\n" + String.fromCharCode(96).repeat(3) + "\n\n")
     .replace(/<[^>]*>/g, "");
   value = decodeEntities(value)
     .replace(/</g, "&lt;")
