@@ -28,6 +28,7 @@ export class UpdateStoryEntityDto {
   type?: StoryEntityType;
 
   @IsOptional()
+  @Matches(/\\S/)
   @IsString()
   @MinLength(1)
   @MaxLength(180)
