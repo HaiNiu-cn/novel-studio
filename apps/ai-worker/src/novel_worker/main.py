@@ -106,10 +106,10 @@ async def fetch_task_status(task_id: str) -> dict:
         return data if isinstance(data, dict) else {}
 
 
-async def generate_with_cancellation(payload: TaskPayload) -> dict | None:
+async def generate_with_cancellation(payload: TaskPayload, generate_fn=generate_with_retry) -> dict | None:
     await report_progress(payload.taskId, 25, "正在请求模型服务")
     progress = 25
-    generation = asyncio.create_task(generate(payload))
+    generation = asyncio.create_task(generate_fn(payload))
     try:
         while not generation.done():
             done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)
