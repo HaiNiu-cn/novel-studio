@@ -36,3 +36,8 @@ Story reference fields are escaped before being placed inside the reference bloc
 When a chapter ID is supplied, the API also verifies it belongs to the selected project and adds the current chapter title plus up to 4,000 characters of plain-text content from the immediately preceding chapter. The continuity block is capped at 4,600 characters and wrapped as untrusted reference data; the total context is capped at 46,500 characters. Tasks without a chapter ID omit adjacent-chapter context.
 
 The queue still contains only an opaque task ID. The worker retrieves the persisted prompt and assembled context through the authenticated internal task-payload endpoint; project reference data and provider credentials are not placed in Redis messages.
+
+
+## Progress reporting
+
+The worker reports bounded progress updates through `POST /api/internal/ai-tasks/:id/progress` using the worker shared secret. Updates include an integer percentage from 0 to 99 and a short phase label. The API accepts updates only while a task is `RUNNING` and uses a conditional update so stale reports cannot move progress backwards. Completion sets progress to 100; retries reset progress to 0; cancellation and failure retain a terminal phase label. The task list/detail APIs expose `progress` and `phase`, and the task center polls active tasks to render progress.
