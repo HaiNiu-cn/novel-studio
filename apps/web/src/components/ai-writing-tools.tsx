@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type Task = { id: string; status: string; startedAt?: string | null; output?: { text?: string } | null; error?: string | null };
+type Task = { id: string; status: string; startedAt?: string | null; retryCount?: number; output?: { text?: string } | null; error?: string | null };
 const activeStatuses = new Set(["QUEUED", "RUNNING"]);
 const statusLabels: Record<string, string> = {
   PENDING: "等待排队", QUEUED: "排队中", RUNNING: "生成中",
@@ -70,8 +70,8 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "重试任务失败");
       if (!data.retried) {
-        setTask((current) => current ? { ...current, status: data.status } : current);
-        throw new Error("任务状态已变化，请刷新后再试。");
+        setTask((current) => current ? { ...current, status: data.status, retryCount: current.retryCount ?? 0 } : current);
+        throw new Error(data.retryLimitReached ? "该任务已达到最多 3 次重试次数，请重新提交新任务。" : "任务状态已变化，请刷新后再试。");
       }
       setTask({ id: data.id, status: data.status });
       await pollTask(data.id);
@@ -88,9 +88,9 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("EXPAND")}>扩写</button>
       {busy && <span className="quiet">正在生成，请稍候…</span>}
       {task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
-      {task && (task.status === "FAILED" || (task.status === "CANCELLED" && !task.startedAt)) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
+      {task && (task.retryCount ?? 0) < 3 && (task.status === "FAILED" || (task.status === "CANCELLED" && !task.startedAt)) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
     </div>
-    {task && <p className="task-status" role="status">任务状态：{statusLabels[task.status] ?? task.status}</p>}
+    {task && <p className="task-status" role="status">任务状态：{statusLabels[task.status] ?? task.status}{(task.retryCount ?? 0) > 0 ? ` · 已重试 ${task.retryCount}/3 次` : ""}</p>}
     {error && <p className="form-error">{error}</p>}
     {task?.status === "COMPLETED" && task.output?.text && <div className="ai-result"><div className="ai-result-head"><strong>生成结果</strong><button className="text-button" onClick={() => navigator.clipboard.writeText(task.output?.text ?? "")}>复制结果</button></div><pre>{task.output.text}</pre></div>}
   </section>;
