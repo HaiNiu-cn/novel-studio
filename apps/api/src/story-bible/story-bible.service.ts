@@ -3,6 +3,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { Prisma } from "@prisma/client";
 import { CreateOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
+import { CreateCharacterStateDto, UpdateCharacterStateDto } from "./dto/character-state.dto";
 
 @Injectable()
 export class StoryBibleService {
@@ -131,6 +132,58 @@ export class StoryBibleService {
       });
       if (!result.count) throw new NotFoundException("设定条目不存在");
       return tx.storyEntity.findUniqueOrThrow({ where: { id: entityId } });
+    });
+  }
+
+  listCharacterStates(ownerId: string, projectId: string, entityId: string) {
+    return this.prisma.characterState.findMany({
+      where: { characterId: entityId, character: { projectId, type: "CHARACTER", project: { ownerId, status: { not: "DELETED" } } } },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
+  async createCharacterState(ownerId: string, projectId: string, entityId: string, input: CreateCharacterStateDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const character = await tx.storyEntity.findFirst({ where: { id: entityId, projectId, type: "CHARACTER" }, select: { id: true } });
+      if (!character) throw new NotFoundException("人物设定不存在");
+      if (input.chapterId) {
+        const chapter = await tx.chapter.findFirst({ where: { id: input.chapterId, projectId }, select: { id: true } });
+        if (!chapter) throw new BadRequestException("关联章节不属于当前作品");
+      }
+      const last = await tx.characterState.findFirst({ where: { characterId: entityId }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
+      return tx.characterState.create({ data: {
+        characterId: entityId, chapterId: input.chapterId ?? null,
+        label: input.label.trim(), description: input.description?.trim() ?? "",
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      } });
+    });
+  }
+
+  async updateCharacterState(ownerId: string, projectId: string, entityId: string, stateId: string, input: UpdateCharacterStateDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const current = await tx.characterState.findFirst({ where: { id: stateId, characterId: entityId, character: { projectId, type: "CHARACTER" } }, select: { id: true } });
+      if (!current) throw new NotFoundException("人物状态不存在");
+      if (input.chapterId) {
+        const chapter = await tx.chapter.findFirst({ where: { id: input.chapterId, projectId }, select: { id: true } });
+        if (!chapter) throw new BadRequestException("关联章节不属于当前作品");
+      }
+      await tx.characterState.update({ where: { id: stateId }, data: {
+        ...(input.label !== undefined ? { label: input.label.trim() } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+        ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      } });
+      return tx.characterState.findUniqueOrThrow({ where: { id: stateId } });
+    });
+  }
+
+  async deleteCharacterState(ownerId: string, projectId: string, entityId: string, stateId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const result = await tx.characterState.deleteMany({ where: { id: stateId, characterId: entityId, character: { projectId, type: "CHARACTER" } } });
+      if (!result.count) throw new NotFoundException("人物状态不存在");
+      return { success: true };
     });
   }
 

@@ -126,3 +126,5 @@ NestJS standard HTTP errors are returned. Validation errors use 400, unauthentic
 ## Worker deployment
 
 The AI worker is in `apps/ai-worker`. Run it with `uvicorn novel_worker.main:app --app-dir src`. The Compose service builds `apps/ai-worker/Dockerfile`. The worker requires Redis, `API_INTERNAL_URL`, and `AI_WORKER_SHARED_SECRET`.
+
+- Character-state endpoints are nested under a story-bible character entity; every operation verifies the entity type and project ownership, and any linked chapter must belong to that same project.

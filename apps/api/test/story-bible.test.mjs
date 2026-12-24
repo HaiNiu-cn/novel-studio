@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { StoryBibleService } = require("../dist/story-bible/story-bible.service.js");
 
 function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
-  const calls = { outlineCreates: [], outlineUpdates: [], outlineReorders: [], entityCreates: [], entityUpdates: [], rawLocks: 0 };
+  const calls = { outlineCreates: [], outlineUpdates: [], outlineReorders: [], entityCreates: [], entityUpdates: [], stateCreates: [], stateUpdates: [], stateDeletes: [], rawLocks: 0 };
   const tx = {
     $queryRaw: async () => { calls.rawLocks += 1; return projectExists ? [{ id: "project-1" }] : []; },
     outlineNode: {
@@ -20,8 +20,16 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
       findMany: async ({ where }) => nodes.filter((node) => node.projectId === where.projectId && node.parentId === where.parentId).sort((a, b) => a.sortOrder - b.sortOrder).map(({ id, sortOrder }) => ({ id, sortOrder })),
     },
     storyEntity: {
-      findFirst: async () => null,
+      findFirst: async ({ where }) => where.id === "character-1" && where.type === "CHARACTER" ? { id: "character-1" } : null,
       create: async ({ data }) => { calls.entityCreates.push(data); return { id: "entity-new", ...data }; },
+    },
+    chapter: { findFirst: async ({ where }) => where.id === "chapter-1" && where.projectId === "project-1" ? { id: "chapter-1" } : null },
+    characterState: {
+      findFirst: async ({ where }) => where.id === "state-1" ? { id: "state-1" } : null,
+      create: async ({ data }) => { calls.stateCreates.push(data); return { id: "state-new", ...data }; },
+      update: async ({ where, data }) => { calls.stateUpdates.push({ where, data }); return { id: where.id, ...data }; },
+      findUniqueOrThrow: async ({ where }) => ({ id: where.id }),
+      deleteMany: async (args) => { calls.stateDeletes.push(args); return { count: 1 }; },
     },
   };
   const prisma = {
@@ -36,6 +44,7 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
       findUniqueOrThrow: async ({ where }) => ({ id: where.id }),
       deleteMany: async (args) => { calls.entityDeleteWhere = args.where; return { count: 1 }; },
     },
+    characterState: { findMany: async (args) => { calls.stateListWhere = args.where; return []; } },
   };
   return { service: new StoryBibleService(prisma), calls, tx };
 }
@@ -110,4 +119,27 @@ test("outline sibling reorder is a no-op at the edge and cannot access a foreign
   assert.deepEqual(await service.reorderOutline("owner-1", "project-1", "only", "UP"), { moved: false, id: "only", sortOrder: 0 });
   const foreign = makeService({ projectExists: false });
   await assert.rejects(() => foreign.service.reorderOutline("other-user", "project-1", "only", "DOWN"), /作品不存在/);
+});
+
+test("character state creation validates character and optional chapter within the locked project", async () => {
+  const { service, calls } = makeService();
+  const result = await service.createCharacterState("owner-1", "project-1", "character-1", { label: "受伤状态", description: "左臂骨折", chapterId: "chapter-1" });
+  assert.equal(calls.rawLocks, 1);
+  assert.deepEqual(calls.stateCreates[0], { characterId: "character-1", chapterId: "chapter-1", label: "受伤状态", description: "左臂骨折", sortOrder: 0 });
+  assert.equal(result.id, "state-new");
+});
+
+test("character state listing is owner-scoped through its character and project", async () => {
+  const { service, calls } = makeService();
+  await service.listCharacterStates("owner-1", "project-1", "character-1");
+  assert.deepEqual(calls.stateListWhere, { characterId: "character-1", character: { projectId: "project-1", type: "CHARACTER", project: { ownerId: "owner-1", status: { not: "DELETED" } } } });
+});
+
+test("character state rejects chapters from another project and scopes updates/deletes", async () => {
+  const { service, calls } = makeService();
+  await assert.rejects(() => service.createCharacterState("owner-1", "project-1", "character-1", { label: "状态", chapterId: "foreign-chapter" }), /关联章节不属于当前作品/);
+  await service.updateCharacterState("owner-1", "project-1", "character-1", "state-1", { label: "新状态", chapterId: null });
+  assert.deepEqual(calls.stateUpdates[0], { where: { id: "state-1" }, data: { label: "新状态", chapterId: null } });
+  await service.deleteCharacterState("owner-1", "project-1", "character-1", "state-1");
+  assert.deepEqual(calls.stateDeletes[0].where, { id: "state-1", characterId: "character-1", character: { projectId: "project-1", type: "CHARACTER" } });
 });

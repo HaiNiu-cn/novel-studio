@@ -54,7 +54,7 @@ export class ProjectsService {
         },
         storyEntities: {
           orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
-          select: { type: true, name: true, description: true, details: true, sortOrder: true },
+          select: { type: true, name: true, description: true, details: true, sortOrder: true, states: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { label: true, description: true, sortOrder: true } } },
         },
         timelineEvents: {
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -107,7 +107,7 @@ export class ProjectsService {
           },
           storyEntities: {
             orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
-            select: { type: true, name: true, description: true, details: true, sortOrder: true },
+            select: { type: true, name: true, description: true, details: true, sortOrder: true, states: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { label: true, description: true, sortOrder: true } } },
           },
           timelineEvents: {
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -138,16 +138,17 @@ export class ProjectsService {
         select: projectSummary,
       });
 
-      if (source.storyEntities.length) {
-        await tx.storyEntity.createMany({
-          data: source.storyEntities.map((entity) => ({
+      for (const entity of source.storyEntities) {
+        await tx.storyEntity.create({
+          data: {
             projectId: duplicated.id,
             type: entity.type,
             name: entity.name,
             description: entity.description,
             details: entity.details,
             sortOrder: entity.sortOrder,
-          })),
+            states: { create: entity.states.map((state) => ({ label: state.label, description: state.description, sortOrder: state.sortOrder })) },
+          },
         });
       }
 

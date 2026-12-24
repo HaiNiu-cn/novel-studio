@@ -31,3 +31,13 @@ Both collections cascade when their parent project is physically deleted. Soft-d
 - `DELETE /api/projects/:projectId/timeline/:eventId` — delete an event.
 
 Timeline events use free-form story dates so authors can use fictional calendars and relative chronology. All writes lock the owning project row and all reads/writes are owner-scoped. Timeline events are included in project Markdown exports and are preserved when duplicating a project.
+
+
+## Character states
+
+- `GET /api/projects/:projectId/story-bible/:entityId/states` — list state records for a character.
+- `POST /api/projects/:projectId/story-bible/:entityId/states` — add a state with a required label, optional description, and optional chapter association.
+- `PATCH /api/projects/:projectId/story-bible/:entityId/states/:stateId` — update the label, description, or chapter association.
+- `DELETE /api/projects/:projectId/story-bible/:entityId/states/:stateId` — delete a state record.
+
+State records can only be attached to `CHARACTER` entities in the same project. Optional chapter associations are checked against the same project; deleting a chapter clears the association, while deleting the character removes its state records. All writes serialize on the owner-checked project row. Character states are included in Markdown exports and project duplication.
