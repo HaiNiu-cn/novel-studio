@@ -13,6 +13,9 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
       return projectRows;
     },
     project: { findFirst: async (args) => { calls.projectChecks.push(args); return { id: "project-1" }; } },
+    outlineNode: { findMany: async () => [] },
+    storyEntity: { findMany: async () => [] },
+    timelineEvent: { findMany: async () => [] },
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
       create: async (args) => { calls.creates.push(args); return { id: "task-1", ...args.data, retryCount: 0 }; },
