@@ -14,6 +14,7 @@ test("converts editor HTML to readable Markdown and decodes entities", () => {
 
 test("removes embedded script and style content from exported text", () => {
   assert.equal(htmlToMarkdown("<p>正文</p><script>alert(1)</script><style>.x{}</style>"), "正文");
+  assert.equal(htmlToMarkdown("<p>Literal &lt;script&gt; is text</p>"), "Literal &lt;script&gt; is text");
 });
 
 test("exports chapter order, metadata, and all chapter content", () => {
