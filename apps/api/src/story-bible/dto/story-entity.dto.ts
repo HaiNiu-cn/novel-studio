@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { StoryEntityType } from "@prisma/client";
 
 export class CreateStoryEntityDto {
@@ -7,6 +7,7 @@ export class CreateStoryEntityDto {
 
   @IsString()
   @MinLength(1)
+  @Matches(/\\S/)
   @MaxLength(180)
   name!: string;
 
