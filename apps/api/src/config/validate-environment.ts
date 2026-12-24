@@ -86,7 +86,7 @@ export function validateProductionEnvironment(): void {
   const auditRetentionDays = process.env.AUDIT_LOG_RETENTION_DAYS;
   if (auditRetentionDays !== undefined) {
     const retention = Number(auditRetentionDays);
-    if (!/^\\d+$/.test(auditRetentionDays) || !Number.isSafeInteger(retention) || retention < 30 || retention > 3650) {
+    if (!/^\d+$/.test(auditRetentionDays) || !Number.isSafeInteger(retention) || retention < 30 || retention > 3650) {
       throw new Error("AUDIT_LOG_RETENTION_DAYS must be an integer between 30 and 3650");
     }
   }
