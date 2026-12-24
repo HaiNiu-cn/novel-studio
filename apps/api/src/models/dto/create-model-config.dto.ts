@@ -13,8 +13,8 @@ export class CreateModelConfigDto {
   @IsString() @MinLength(1) @MaxLength(120)
   model!: string;
 
-  @IsString() @MinLength(8) @MaxLength(500)
-  apiKey!: string;
+  @IsOptional() @IsString() @MinLength(8) @MaxLength(500)
+  apiKey?: string;
 
   @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0) @Max(999999.999999)
   inputPricePerMillion?: number;
