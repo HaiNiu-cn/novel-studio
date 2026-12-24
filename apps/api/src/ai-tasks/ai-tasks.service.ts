@@ -217,7 +217,7 @@ export class AiTasksService implements OnModuleDestroy {
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
       data: {
         status,
-        ...(status === "RUNNING" ? { startedAt: new Date(), phase: "正在运行" } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
+        ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
         ...(output !== undefined ? { output: output as object } : {}),
         ...(error ? { error: error.slice(0, 2000) } : {}),
       },
