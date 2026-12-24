@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
@@ -56,6 +56,76 @@ export class AuthService {
       id: user.id, email: user.email, displayName: user.displayName,
       tokenVersion: user.tokenVersion, createdAt: user.createdAt,
     }, metadata);
+  }
+
+  async requestPasswordReset(emailInput: string) {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.EMAIL_FROM;
+    const publicUrl = process.env.APP_PUBLIC_URL;
+    if (!apiKey || !from || !publicUrl) {
+      throw new ServiceUnavailableException("账户恢复邮件服务尚未配置");
+    }
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
+    if (!user) return { success: true, message: "如果该邮箱已注册，你将收到一封账户恢复邮件。" };
+
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = hashRefreshToken(token);
+    await this.prisma.passwordResetToken.create({
+      data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60 * 1000) },
+    });
+    const resetUrl = new URL("/reset-password", publicUrl);
+    resetUrl.searchParams.set("token", token);
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from, to: [user.email], subject: "重置 Novel Studio 账户密码",
+          html: `<p>我们收到了重置密码的请求。</p><p><a href="${resetUrl.toString()}">设置新密码</a></p><p>此链接将在 30 分钟后失效。如果不是你本人操作，请忽略此邮件。</p>`,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error("email provider rejected request");
+    } catch {
+      await this.prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      throw new ServiceUnavailableException("账户恢复邮件暂时无法发送，请稍后重试");
+    }
+    return { success: true, message: "如果该邮箱已注册，你将收到一封账户恢复邮件。" };
+  }
+
+  async resetPassword(token: string, password: string) {
+    if (Buffer.byteLength(password, "utf8") > 72) throw new BadRequestException("密码 UTF-8 编码后不能超过 72 字节");
+    if (password.length < 8) throw new BadRequestException("密码至少需要 8 位字符");
+    const tokenHash = hashRefreshToken(token);
+    const reset = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+    const now = new Date();
+    if (!reset || reset.usedAt || reset.expiresAt <= now) {
+      throw new BadRequestException("账户恢复链接无效或已过期，请重新申请");
+    }
+    const passwordHash = await hash(password, 12);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: reset.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) return false;
+      await tx.user.update({
+        where: { id: reset.userId },
+        data: { passwordHash, tokenVersion: { increment: 1 } },
+      });
+      await tx.session.updateMany({
+        where: { userId: reset.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: reset.userId, usedAt: null },
+        data: { usedAt: now },
+      });
+      return true;
+    });
+    if (!updated) throw new BadRequestException("账户恢复链接无效或已过期，请重新申请");
+    return { success: true, message: "密码已重置，请使用新密码登录。" };
   }
 
   async refresh(refreshToken: string, metadata: SessionMetadata = {}) {
