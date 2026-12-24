@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
+import { buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
@@ -52,8 +53,33 @@ export class AiTasksService implements OnModuleDestroy {
       if (recentCount >= MAX_TASKS_PER_HOUR_PER_USER) {
         throw new HttpException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
       }
+      let storyContext = "";
+      if (input.projectId) {
+        const [outlineNodes, storyEntities, timelineEvents] = await Promise.all([
+          tx.outlineNode.findMany({
+            where: { projectId: input.projectId },
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            take: 60,
+            select: { id: true, parentId: true, title: true, summary: true, sortOrder: true },
+          }),
+          tx.storyEntity.findMany({
+            where: { projectId: input.projectId },
+            orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+            take: 60,
+            select: { type: true, name: true, description: true, details: true, sortOrder: true },
+          }),
+          tx.timelineEvent.findMany({
+            where: { projectId: input.projectId },
+            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            take: 60,
+            select: { storyDate: true, title: true, summary: true, sortOrder: true },
+          }),
+        ]);
+        storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents });
+      }
+      const combinedContext = [storyContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 42_000);
       return tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: input.context ?? "" } },
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
     });

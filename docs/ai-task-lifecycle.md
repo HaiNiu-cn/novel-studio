@@ -24,3 +24,9 @@ The current server defaults are:
 - At most 3 successful retry enqueues per task.
 
 The API locks the owning user row while checking limits and creating or re-queueing a task. This serializes simultaneous submissions from the same account, preventing requests that arrive together from bypassing the active-task cap. The retry counter is persisted on the task; failed queue insertion rolls back the counter when the task is still queued.
+
+## Project story context
+
+When a task is created with a project ID, the API reads that owner's outline nodes, story-bible entities, and timeline events inside the same project-validated transaction. It assembles a bounded reference block (up to 12,000 characters and 60 records per source) and prepends it to the current chapter context. The combined context is capped at 42,000 characters. Tasks without a project ID keep the caller-provided context unchanged.
+
+The queue still contains only an opaque task ID. The worker retrieves the persisted prompt and assembled context through the authenticated internal task-payload endpoint; project reference data and provider credentials are not placed in Redis messages.

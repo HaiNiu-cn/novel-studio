@@ -26,6 +26,7 @@
 - [x] Add authenticated user cancellation and explicit retry controls for failed/cancelled AI tasks, with queue-failure rollback.
 - [x] Enforce per-user active-task and hourly submission quotas, plus a persisted per-task retry cap.
 - [x] Add a dashboard task center with live status refresh, prompt/context/result inspection, cancellation, and retry controls.
+- [x] Automatically inject bounded outline, story-bible, and timeline context into project-scoped AI writing tasks.
 - Add task progress events and automatic retry policy.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - Add provider connectivity tests, cost accounting, and model usage telemetry.
