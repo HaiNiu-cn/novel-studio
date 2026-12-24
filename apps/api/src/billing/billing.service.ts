@@ -55,6 +55,10 @@ export class BillingService {
     if (!secret || !publicUrl) throw new ServiceUnavailableException("Stripe 计费尚未配置");
     const user = await this.prisma.user.findUnique({ where: { id: ownerId }, select: { email: true } });
     if (!user) throw new BadRequestException("账户不存在");
+    const currentSubscription = await this.prisma.subscription.findUnique({ where: { userId: ownerId } });
+    if (currentSubscription && ["active", "trialing", "past_due"].includes(currentSubscription.status)) {
+      throw new BadRequestException("当前账户已有订阅，请通过订阅管理调整套餐");
+    }
     const params = new URLSearchParams({
       mode: "subscription",
       success_url: new URL("/settings/billing?checkout=success", publicUrl).toString(),
