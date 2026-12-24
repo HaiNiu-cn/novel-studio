@@ -6,7 +6,7 @@ export type SecurityAlertDetails = Record<string, string | number | boolean | nu
 export class SecurityAlertService {
   private readonly logger = new Logger(SecurityAlertService.name);
 
-  async emit(event: string, details: SecurityAlertDetails = {}): Promise<void> {
+  async emit(event: string, details: SecurityAlertDetails = {}, notify = true): Promise<void> {
     const payload = {
       event,
       occurredAt: new Date().toISOString(),
