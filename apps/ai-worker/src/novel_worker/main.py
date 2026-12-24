@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from .provider import generate
+from .retry import generate_with_retry
 from .schemas import TaskMessage, TaskPayload
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -201,7 +201,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
             result = payload.existingOutput
         else:
             try:
-                result = await generate_with_cancellation(payload)
+                result = await generate_with_cancellation(payload, generate_fn=generate_with_retry)
             except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
                 logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
                 await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
