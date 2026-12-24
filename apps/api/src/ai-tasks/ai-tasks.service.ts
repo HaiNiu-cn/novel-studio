@@ -213,12 +213,22 @@ export class AiTasksService implements OnModuleDestroy {
     return { ...task, updateApplied: result.count === 1 };
   }
   async workerUpdate(id: string, status: "RUNNING" | "COMPLETED" | "FAILED", output?: unknown, error?: string) {
+    const outputRecord = output && typeof output === "object" && !Array.isArray(output) ? output as Record<string, unknown> : {};
+    const usage = outputRecord.usage && typeof outputRecord.usage === "object" && !Array.isArray(outputRecord.usage) ? outputRecord.usage as Record<string, unknown> : {};
+    const safeInteger = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
     const result = await this.prisma.aITask.updateMany({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
       data: {
         status,
         ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
-        ...(output !== undefined ? { output: output as object } : {}),
+        ...(output !== undefined ? {
+          output: output as object,
+          ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),
+          ...(safeInteger(usage.prompt_tokens) !== undefined ? { promptTokens: safeInteger(usage.prompt_tokens) } : {}),
+          ...(safeInteger(usage.completion_tokens) !== undefined ? { completionTokens: safeInteger(usage.completion_tokens) } : {}),
+          ...(safeInteger(usage.total_tokens) !== undefined ? { totalTokens: safeInteger(usage.total_tokens) } : {}),
+          ...(safeInteger(outputRecord.latencyMs) !== undefined ? { latencyMs: safeInteger(outputRecord.latencyMs) } : {}),
+        } : {}),
         ...(error ? { error: error.slice(0, 2000) } : {}),
       },
     });
