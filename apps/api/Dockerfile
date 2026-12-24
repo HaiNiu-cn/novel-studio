@@ -10,8 +10,8 @@ FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY apps/api/package.json ./package.json
-RUN npm install --omit=dev --ignore-scripts \
-    && npm install --no-save --ignore-scripts prisma@6.3.1 \
+RUN npm install --omit=dev \
+    && npm install --no-save prisma@6.3.1 \
     && npm cache clean --force
 COPY --from=build /workspace/apps/api/dist ./dist
 COPY --from=build /workspace/database ./database
