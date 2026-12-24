@@ -29,6 +29,7 @@ export function Dashboard() {
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  const [docxBusy, setDocxBusy] = useState(false);
   const [filter, setFilter] = useState<ProjectFilter>("ACTIVE");
 
   const visibleProjects = useMemo(
@@ -139,6 +140,33 @@ export function Dashboard() {
     }
   }
 
+  async function importDocx(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".docx") || file.size > 10 * 1024 * 1024) {
+      setError("请选择不超过 10 MB 的 DOCX 文件");
+      return;
+    }
+    setDocxBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch("/api/projects/import/docx", { method: "POST", body: form });
+      const data = await response.json();
+      if (response.status === 401) { router.replace("/login"); return; }
+      if (!response.ok) throw new Error(data.message || "DOCX 导入失败");
+      setProjects((current) => [data, ...current]);
+      setFilter("ACTIVE");
+      router.push(`/projects/${data.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "DOCX 导入失败");
+    } finally {
+      setDocxBusy(false);
+    }
+  }
+
   async function logout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
     if (!response.ok) {
@@ -171,7 +199,7 @@ export function Dashboard() {
         <h1>每一个故事，都值得认真展开。</h1>
         <p className="subtitle">在这里整理世界观、规划情节、写下章节，并让 AI 在需要时成为你的创作搭档。</p>
         <section id="projects">
-          <div className="section-head"><h2>我的作品</h2><div className="form-actions"><label className="secondary-button">{importBusy ? "导入中…" : "导入完整备份"}<input type="file" accept=".json,application/json" onChange={importArchive} disabled={importBusy} hidden /></label><button className="small-button" onClick={() => setShowCreate((v) => !v)}>＋ 创建作品</button></div></div>
+          <div className="section-head"><h2>我的作品</h2><div className="form-actions"><label className="secondary-button">{importBusy ? "导入中…" : "导入完整备份"}<input type="file" accept=".json,application/json" onChange={importArchive} disabled={importBusy || docxBusy} hidden /></label><label className="secondary-button">{docxBusy ? "导入中…" : "导入 DOCX"}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={importDocx} disabled={importBusy || docxBusy} hidden /></label><button className="small-button" onClick={() => setShowCreate((v) => !v)}>＋ 创建作品</button></div></div>
           {error && <p className="form-error" role="alert">{error}</p>}
           {showCreate && <form className="create-project-form" onSubmit={createProject}>
             <label>作品名称<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} placeholder="给你的故事起个名字" /></label>
@@ -193,6 +221,7 @@ export function Dashboard() {
               </Link>
               <div className="project-actions">
                 <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
+                <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export/docx`} download>导出 DOCX</a>
                 <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/archive`} download>导出完整备份</a>
                 <button className="text-button" onClick={() => duplicateProject(project)} disabled={duplicatingId !== null || statusBusyId !== null}>
                   {duplicatingId === project.id ? "复制中…" : "复制作品"}
