@@ -94,6 +94,8 @@ async def import_docx(file: UploadFile = File(...), x_worker_secret: str | None 
             if len(entries) > 2000 or sum(entry.file_size for entry in entries) > 50 * 1024 * 1024:
                 raise HTTPException(status_code=413, detail="DOCX 解压后内容超过安全限制")
         document = Document(io.BytesIO(payload))
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail="DOCX 文件无法解析") from exc
 
