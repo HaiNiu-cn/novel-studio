@@ -27,6 +27,7 @@ Both collections cascade when their parent project is physically deleted. Soft-d
 - `GET /api/projects/:projectId/timeline` — list story events in configured order.
 - `POST /api/projects/:projectId/timeline` — append a timeline event with a free-form in-world date, title, and summary.
 - `PATCH /api/projects/:projectId/timeline/:eventId` — update event details or sort order.
+- `POST /api/projects/:projectId/timeline/:eventId/reorder` — move an event `UP` or `DOWN` among its siblings in one project-locked transaction.
 - `DELETE /api/projects/:projectId/timeline/:eventId` — delete an event.
 
 Timeline events use free-form story dates so authors can use fictional calendars and relative chronology. All writes lock the owning project row and all reads/writes are owner-scoped. Timeline events are included in project Markdown exports and are preserved when duplicating a project.

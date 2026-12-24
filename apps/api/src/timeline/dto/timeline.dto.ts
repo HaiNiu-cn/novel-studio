@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
 
 export class CreateTimelineEventDto {
   @IsString()
@@ -38,4 +38,9 @@ export class UpdateTimelineEventDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+}
+
+export class ReorderTimelineEventDto {
+  @IsIn(["UP", "DOWN"])
+  direction!: "UP" | "DOWN";
 }

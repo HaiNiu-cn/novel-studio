@@ -56,6 +56,26 @@ export class TimelineService {
     });
   }
 
+  async reorder(ownerId: string, projectId: string, eventId: string, direction: "UP" | "DOWN") {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const current = await tx.timelineEvent.findFirst({ where: { id: eventId, projectId } });
+      if (!current) throw new NotFoundException("时间线事件不存在");
+      const siblings = await tx.timelineEvent.findMany({
+        where: { projectId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, sortOrder: true },
+      });
+      const index = siblings.findIndex((item) => item.id === eventId);
+      const neighbor = siblings[index + (direction === "UP" ? -1 : 1)];
+      if (!neighbor) return { moved: false, id: eventId, sortOrder: current.sortOrder };
+      const temporaryOrder = siblings.reduce((maximum, item) => Math.max(maximum, item.sortOrder), 0) + 1;
+      await tx.timelineEvent.update({ where: { id: current.id }, data: { sortOrder: temporaryOrder } });
+      await tx.timelineEvent.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
+      const moved = await tx.timelineEvent.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
+      return { moved: true, id: moved.id, sortOrder: moved.sortOrder };
+    });
+  }
   async delete(ownerId: string, projectId: string, eventId: string) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProject(tx, ownerId, projectId);
