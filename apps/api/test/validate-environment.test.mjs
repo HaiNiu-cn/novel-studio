@@ -9,6 +9,7 @@ const ENV_KEYS = [
   "NODE_ENV",
   "JWT_ACCESS_SECRET",
   "AI_WORKER_SHARED_SECRET",
+  "AI_WORKER_URL",
   "MODEL_SECRET_ENCRYPTION_KEY",
   "WEB_ORIGIN",
   "DATABASE_URL",
@@ -23,6 +24,7 @@ beforeEach(() => {
   process.env.NODE_ENV = "production";
   process.env.JWT_ACCESS_SECRET = "a".repeat(40);
   process.env.AI_WORKER_SHARED_SECRET = "b".repeat(40);
+  process.env.AI_WORKER_URL = "http://worker.example.com:8000";
   process.env.MODEL_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   process.env.WEB_ORIGIN = "https://app.example.com,https://admin.example.com";
   process.env.DATABASE_URL = "postgresql://novel:password@db.example.com:5432/novel";
