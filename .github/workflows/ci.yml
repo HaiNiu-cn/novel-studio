@@ -53,7 +53,7 @@ jobs:
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.production.yml config --quiet
       - name: Validate production backup and restore scripts
-        run: bash -n scripts/backup-production.sh scripts/restore-production.sh
+        run: bash -n scripts/backup-production.sh scripts/restore-production.sh tests/backup-restore-smoke.sh
       - name: Exercise PostgreSQL and object-store backup/restore
         run: bash tests/backup-restore-smoke.sh
       - name: Generate Prisma Client
