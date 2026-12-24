@@ -73,6 +73,15 @@ if ! find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-minio-*.tar.gz' 
   fail "object-store-backup-stale-or-missing"
 fi
 
+latest_db="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-db-*.sql.gz' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+if [[ -n "$latest_db" ]] && ! gzip -t "$latest_db"; then
+  fail "database-backup-corrupt"
+fi
+latest_minio="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-minio-*.tar.gz' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+if [[ -n "$latest_minio" ]] && ! tar -tzf "$latest_minio" >/dev/null; then
+  fail "object-store-backup-corrupt"
+fi
+
 disk_percent="$(df -P "$BACKUP_DIR" | awk 'NR == 2 { gsub(/%/, "", $5); print $5 }')"
 if [[ "$disk_percent" =~ ^[0-9]+$ ]] && (( disk_percent >= 90 )); then
   fail "backup-volume-disk-usage-${disk_percent}-percent"
