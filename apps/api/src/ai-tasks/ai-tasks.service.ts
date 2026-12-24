@@ -3,13 +3,12 @@ import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
+import { PlanEntitlementsService } from "../billing/plan-entitlements.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 import { buildChapterContinuityContext, buildRelevantConsistencyContext, buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
-const MAX_ACTIVE_TASKS_PER_USER = 3;
-const MAX_TASKS_PER_HOUR_PER_USER = 30;
 const MAX_RETRIES_PER_TASK = 3;
 const ENQUEUE_TASK_SCRIPT = `
 local currentLength = redis.call("XLEN", KEYS[1])
@@ -26,7 +25,11 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   private dispatchTimer?: NodeJS.Timeout;
   private dispatching = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly models: ModelsService,
+    private readonly plans: PlanEntitlementsService = new PlanEntitlementsService(),
+  ) {}
 
   onModuleInit() {
     void this.dispatchOutbox();
@@ -76,14 +79,16 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async lockOwner(tx: Prisma.TransactionClient, ownerId: string) {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE`;
+    const rows = await tx.$queryRaw<Array<{ id: string; planKey?: string }>>`SELECT "id", "planKey" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE`;
     if (!rows.length) throw new NotFoundException("用户不存在");
+    return rows[0].planKey ?? "free";
   }
 
   async create(ownerId: string, input: CreateAiTaskDto) {
     const outcome = await this.prisma.$transaction(async (tx) => {
       // Serialize idempotency checks, quota checks, and task creation for this owner.
-      await this.lockOwner(tx, ownerId);
+      const planKey = await this.lockOwner(tx, ownerId);
+      const plan = this.plans.getLimits(planKey);
       if (input.idempotencyKey) {
         const existingTask = await tx.aITask.findFirst({
           where: { ownerId, idempotencyKey: input.idempotencyKey },
@@ -97,14 +102,14 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         if (!project) throw new NotFoundException("作品不存在");
       }
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
-      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      if (activeCount >= plan.maxActiveTasks) {
+        throw new HttpException(`当前套餐同时执行的 AI 任务不能超过 ${plan.maxActiveTasks} 个`, HttpStatus.TOO_MANY_REQUESTS);
       }
       const recentCount = await tx.aITask.count({
         where: { ownerId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
       });
-      if (recentCount >= MAX_TASKS_PER_HOUR_PER_USER) {
-        throw new HttpException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
+      if (recentCount >= plan.maxTasksPerHour) {
+        throw new HttpException(`当前套餐每小时最多提交 ${plan.maxTasksPerHour} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
       }
       let storyContext = "";
       let projectChapterContext = "";
@@ -176,13 +181,25 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         storyContext.slice(0, 12_000),
         (chapterContext || projectChapterContext).slice(0, 10_000),
       ].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 2) + 4_096;
+      if (plan.monthlyTokenLimit > 0) {
+        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        const [usage, reservations] = await Promise.all([
+          tx.aITask.aggregate({ where: { ownerId, status: "COMPLETED", completedAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
+        ]);
+        const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
+        if (consumed + estimatedReservedTokens > plan.monthlyTokenLimit) {
+          throw new HttpException("已达到当前套餐的月度 Token 用量上限", HttpStatus.TOO_MANY_REQUESTS);
+        }
+      }
       const localExecution = model.provider === "ollama" || model.provider === "vllm";
       if (localExecution) {
         const activeBridges = await tx.bridge.count({ where: { ownerId, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 120_000) } } });
         if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再提交本地模型任务");
       }
       const task = await tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", reservedTokens: estimatedReservedTokens, reservedAt: new Date(), input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
       if (!localExecution) await tx.aITaskOutbox.create({ data: { taskId: task.id } });
@@ -214,7 +231,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         data: { status: "RUNNING", startedAt: new Date(), phase: "Local Bridge 正在执行", error: null },
       });
       if (claimed.count !== 1) continue;
-      const input = task.input as { prompt?: unknown; context?: unknown };
+      const input = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+        ? task.input as { prompt?: unknown; context?: unknown }
+        : {};
       if (typeof input.prompt !== "string" || !input.prompt.trim()) {
         await this.workerUpdate(task.id, "FAILED", undefined, "AI 任务输入无效");
         return null;
@@ -300,7 +319,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       await this.lockOwner(tx, ownerId);
       const result = await tx.aITask.updateMany({
         where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
-        data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date() },
+        data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date(), reservedTokens: 0, reservedAt: null },
       });
       const task = await tx.aITask.findFirst({
         where: { id, ownerId },
@@ -313,18 +332,48 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
 
   async retry(ownerId: string, id: string) {
     const outcome = await this.prisma.$transaction(async (tx) => {
-      await this.lockOwner(tx, ownerId);
+      const planKey = await this.lockOwner(tx, ownerId);
+      const plan = this.plans.getLimits(planKey);
+      const task = await tx.aITask.findFirst({
+        where: { id, ownerId },
+        select: { id: true, status: true, retryCount: true, input: true, modelConfig: { select: { provider: true } } },
+      });
+      if (!task) throw new NotFoundException("AI 任务不存在");
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
-      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      if (activeCount >= plan.maxActiveTasks) {
+        throw new HttpException(`当前套餐同时执行的 AI 任务不能超过 ${plan.maxActiveTasks} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      const input = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+        ? task.input as { prompt?: unknown; context?: unknown }
+        : {};
+      const estimatedReservedTokens = Math.ceil(
+        ((typeof input.prompt === "string" ? input.prompt.length : 0) +
+          (typeof input.context === "string" ? input.context.length : 0)) / 2,
+      ) + 4_096;
+      if (plan.monthlyTokenLimit > 0) {
+        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        const [usage, reservations] = await Promise.all([
+          tx.aITask.aggregate({ where: { ownerId, status: "COMPLETED", completedAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
+        ]);
+        const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
+        if (consumed + estimatedReservedTokens > plan.monthlyTokenLimit) {
+          throw new HttpException("已达到当前套餐的月度 Token 用量上限", HttpStatus.TOO_MANY_REQUESTS);
+        }
+      }
+      const localExecution = task.modelConfig?.provider === "ollama" || task.modelConfig?.provider === "vllm";
+      if (localExecution) {
+        const activeBridges = await tx.bridge.count({ where: { ownerId, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 120_000) } } });
+        if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再重试本地模型任务");
       }
       const changed = await tx.aITask.updateMany({
         where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
-        data: { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
+        data: {
+          status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null,
+          reservedTokens: estimatedReservedTokens, reservedAt: new Date(), retryCount: { increment: 1 },
+        },
       });
-      const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true, modelConfig: { select: { provider: true } } } });
-      if (!task) throw new NotFoundException("AI 任务不存在");
-      if (changed.count === 1 && task.modelConfig?.provider !== "ollama" && task.modelConfig?.provider !== "vllm") {
+      if (changed.count === 1 && !localExecution) {
         await tx.aITaskOutbox.upsert({
           where: { taskId: task.id },
           create: { taskId: task.id },
@@ -335,8 +384,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     });
     const { task } = outcome;
     if (!outcome.retried) return { id: task.id, status: task.status, retried: false, retryLimitReached: outcome.retryLimitReached };
-    return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
+    return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount + 1 };
   }
+
   async usageSummary(ownerId: string) {
     const [totals, pricedTaskCount] = await Promise.all([
       this.prisma.aITask.aggregate({
@@ -381,12 +431,18 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     const safeInteger = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
     const existing = await this.prisma.aITask.findUnique({
       where: { id },
-      select: { inputPricePerMillion: true, outputPricePerMillion: true },
+      select: { inputPricePerMillion: true, outputPricePerMillion: true, input: true },
     });
     if (!existing) throw new NotFoundException("AI 任务不存在");
-    const promptTokens = safeInteger(usage.prompt_tokens);
-    const completionTokens = safeInteger(usage.completion_tokens);
-    const totalTokens = safeInteger(usage.total_tokens);
+    const inputRecord = existing.input && typeof existing.input === "object" && !Array.isArray(existing.input) ? existing.input as Record<string, unknown> : {};
+    const hasPromptContext = typeof inputRecord.prompt === "string" || typeof inputRecord.context === "string";
+    const estimatedPromptTokens = hasPromptContext
+      ? Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 2)
+      : undefined;
+    const estimatedCompletionTokens = typeof outputRecord.text === "string" ? Math.ceil(outputRecord.text.length / 2) : undefined;
+    const promptTokens = safeInteger(usage.prompt_tokens) ?? estimatedPromptTokens;
+    const completionTokens = safeInteger(usage.completion_tokens) ?? estimatedCompletionTokens;
+    const totalTokens = safeInteger(usage.total_tokens) ?? (promptTokens !== undefined && completionTokens !== undefined ? promptTokens + completionTokens : undefined);
     const estimatedCostUsd = status === "COMPLETED" &&
       existing.inputPricePerMillion != null && existing.outputPricePerMillion != null &&
       promptTokens !== undefined && completionTokens !== undefined
@@ -399,6 +455,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       data: {
         status,
         ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
+        ...(status !== "RUNNING" ? { reservedTokens: 0, reservedAt: null } : {}),
         ...(output !== undefined ? {
           output: output as object,
           ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),

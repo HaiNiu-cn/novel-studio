@@ -55,8 +55,10 @@ test("AI task creation injects only the selected owner's project story reference
     chapter: { findMany: async () => [] },
   };
   const service = Object.create(AiTasksService.prototype);
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.prisma = { $transaction: async (callback) => callback(tx), aITask: { updateMany: async () => ({ count: 1 }) } };
   service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.redis = { eval: async () => "1-0" };
   await service.create("owner-1", { type: "CONTINUE", prompt: "续写下一章", context: "当前章节正文", projectId: "project-1" });
   assert.match(created.input.context, /第一幕/);
@@ -116,6 +118,7 @@ test("AI task creation adds previous chapter content only from the same project"
     },
   };
   const service = Object.create(AiTasksService.prototype);
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.prisma = { $transaction: async (callback) => callback(tx), aITask: { updateMany: async () => ({ count: 1 }) } };
   service.models = { getForTask: async () => ({ id: "model-1" }) };
   service.redis = { eval: async () => "1-0" };
@@ -141,6 +144,7 @@ test("AI task creation rejects a chapter that does not belong to the selected pr
     chapter: { findMany: async () => [], findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.prisma = { $transaction: async (callback) => callback(tx) };
   service.models = { getForTask: async () => ({ id: "model-1" }) };
   service.redis = { eval: async () => "1-0" };
@@ -171,6 +175,7 @@ test("AI task creation rejects a chapter that is not in the selected project", a
     chapter: { findMany: async () => [], findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.prisma = { $transaction: async (callback) => callback(tx) };
   service.models = { getForTask: async () => ({ id: "model-1" }) };
   await assert.rejects(() => service.create("owner-1", { type: "CONTINUE", prompt: "续写", projectId: "project-1", chapterId: "foreign-chapter" }), /章节不存在/);
@@ -225,6 +230,7 @@ test("consistency task creation includes bounded excerpts from other chapters", 
     },
   };
   const service = Object.create(AiTasksService.prototype);
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.models = { getForTask: async () => ({ id: "model-1", inputPricePerMillion: null, outputPricePerMillion: null }) };
   service.prisma = {
     $transaction: async (callback) => callback(tx),

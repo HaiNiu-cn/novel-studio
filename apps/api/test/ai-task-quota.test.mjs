@@ -21,6 +21,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     bridge: { count: async () => bridgeCount },
     aITaskOutbox: { create: async (args) => { calls.outboxCreates.push(args); return args.data; } },
     aITask: {
+      aggregate: async () => ({ _sum: { totalTokens: 0, reservedTokens: 0 } }),
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
       findFirst: async (args) => { calls.idempotencyLookup = args; return existingTask; },
       create: async (args) => { calls.creates.push(args); return { id: "task-1", ...args.data, retryCount: 0 }; },
@@ -31,6 +32,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
   return { service, calls };
 }
@@ -39,7 +41,7 @@ const input = { type: "CONTINUE", prompt: "continue", projectId: "project-1" };
 
 test("AI task creation enforces the per-user active task limit under an owner lock", async () => {
   const { service, calls } = makeCreateService({ counts: [3] });
-  await assert.rejects(() => service.create("owner-1", input), /同时执行的 AI 任务不能超过 3 个/);
+  await assert.rejects(() => service.create("owner-1", input), /当前套餐同时执行的 AI 任务不能超过 3 个/);
   assert.equal(calls.locks.length, 1);
   assert.equal(calls.counts.length, 1);
   assert.equal(calls.creates.length, 0);
@@ -48,7 +50,7 @@ test("AI task creation enforces the per-user active task limit under an owner lo
 
 test("AI task creation enforces the rolling hourly submission limit", async () => {
   const { service, calls } = makeCreateService({ counts: [0, 30] });
-  await assert.rejects(() => service.create("owner-1", input), /每小时最多提交 30 个 AI 任务/);
+  await assert.rejects(() => service.create("owner-1", input), /当前套餐每小时最多提交 30 个 AI 任务/);
   assert.equal(calls.creates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
@@ -110,6 +112,15 @@ test("local model tasks require a recently active bridge", async () => {
   const { service, calls } = makeCreateService({ bridgeCount: 0 });
   service.models = { getForTask: async () => ({ id: "model-1", provider: "ollama" }) };
   await assert.rejects(() => service.create("owner-1", input), /请先启动已配置的 Local Bridge/);
+  assert.equal(calls.creates.length, 0);
+  assert.equal(calls.outboxCreates.length, 0);
+});
+
+test("monthly token quotas include estimated input and output reservations", async () => {
+  const { service, calls } = makeCreateService();
+  service.models = { getForTask: async () => ({ id: "model-1", provider: "openai-compatible" }) };
+  service.plans = { getLimits: () => ({ key: "creator", maxActiveTasks: 6, maxTasksPerHour: 100, monthlyTokenLimit: 1000 }) };
+  await assert.rejects(() => service.create("owner-1", input), /月度 Token 用量上限/);
   assert.equal(calls.creates.length, 0);
   assert.equal(calls.outboxCreates.length, 0);
 });
