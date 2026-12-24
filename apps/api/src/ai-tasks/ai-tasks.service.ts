@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -23,10 +23,56 @@ return redis.call("XADD", KEYS[1], "*", "payload", ARGV[2])
 export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
 
+  private dispatchTimer?: NodeJS.Timeout;
+  private dispatching = false;
+
   constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
 
+  onModuleInit() {
+    void this.dispatchOutbox();
+    this.dispatchTimer = setInterval(() => void this.dispatchOutbox(), 1_000);
+    this.dispatchTimer.unref?.();
+  }
+
   async onModuleDestroy() {
+    if (this.dispatchTimer) clearInterval(this.dispatchTimer);
     this.redis.disconnect();
+  }
+
+  private async dispatchOutbox() {
+    if (this.dispatching) return;
+    this.dispatching = true;
+    try {
+      const entries = await this.prisma.aITaskOutbox.findMany({
+        where: { deliveredAt: null, nextAttemptAt: { lte: new Date() } },
+        orderBy: { createdAt: "asc" },
+        take: 20,
+        select: { id: true, taskId: true, nextAttemptAt: true, attempts: true },
+      });
+      for (const entry of entries) {
+        const leaseUntil = new Date(Date.now() + 30_000);
+        const claimed = await this.prisma.aITaskOutbox.updateMany({
+          where: { id: entry.id, deliveredAt: null, nextAttemptAt: entry.nextAttemptAt },
+          data: { nextAttemptAt: leaseUntil, attempts: { increment: 1 } },
+        });
+        if (claimed.count !== 1) continue;
+        try {
+          const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: entry.taskId }));
+          if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
+          await this.prisma.aITaskOutbox.updateMany({ where: { id: entry.id, deliveredAt: null }, data: { deliveredAt: new Date(), lastError: null } });
+        } catch (error) {
+          const delaySeconds = Math.min(300, 2 ** Math.min(entry.attempts, 8));
+          await this.prisma.aITaskOutbox.updateMany({
+            where: { id: entry.id, deliveredAt: null, nextAttemptAt: leaseUntil },
+            data: { nextAttemptAt: new Date(Date.now() + delaySeconds * 1_000), lastError: error instanceof Error ? error.message.slice(0, 500) : "Queue delivery failed" },
+          });
+        }
+      }
+    } catch (error) {
+      console.error("AI task outbox dispatch failed", error);
+    } finally {
+      this.dispatching = false;
+    }
   }
 
   private async lockOwner(tx: Prisma.TransactionClient, ownerId: string) {
