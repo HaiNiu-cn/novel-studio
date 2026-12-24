@@ -207,6 +207,25 @@ export class AiTasksService implements OnModuleDestroy {
     }
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
+  async usageSummary(ownerId: string) {
+    const [totals, pricedTaskCount] = await Promise.all([
+      this.prisma.aITask.aggregate({
+        where: { ownerId },
+        _count: { _all: true },
+        _sum: { promptTokens: true, completionTokens: true, totalTokens: true, estimatedCostUsd: true },
+      }),
+      this.prisma.aITask.count({ where: { ownerId, estimatedCostUsd: { not: null } } }),
+    ]);
+    return {
+      taskCount: totals._count._all,
+      promptTokens: totals._sum.promptTokens ?? 0,
+      completionTokens: totals._sum.completionTokens ?? 0,
+      totalTokens: totals._sum.totalTokens ?? 0,
+      estimatedCostUsd: totals._sum.estimatedCostUsd?.toString() ?? null,
+      pricedTaskCount,
+    };
+  }
+
   list(ownerId: string) {
     return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, estimatedCostUsd: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
