@@ -4,6 +4,8 @@ export type ExportableProject = {
   genre: string | null;
   createdAt: Date;
   chapters: Array<{ title: string; content: string; wordCount: number; sortOrder: number }>;
+  outlineNodes?: ExportableOutlineNode[];
+  storyEntities?: ExportableStoryEntity[];
 };
 
 function decodeEntities(value: string): string {
@@ -57,8 +59,8 @@ export type ExportableStoryEntity = { type: string; name: string; description: s
 
 function escapeMarkdownText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/`/g, "\\`").replace(/\\*/g, "\\*").replace(/_/g, "\\_")
-    .replace(/\\[/g, "\\[").replace(/\\]/g, "\\]").replace(/\\r?\\n/g, " ").trim();
+    .replace(/`/g, "\\`").replace(/\*/g, "\\*").replace(/_/g, "\\_")
+    .replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/\r?\n/g, " ").trim();
 }
 
 function renderOutline(nodes: ExportableOutlineNode[]): string[] {
@@ -114,7 +116,7 @@ export function renderProjectMarkdown(project: ExportableProject): string {
       for (const entity of entries) {
         lines.push("- **" + escapeMarkdownText(entity.name) + "**" + (entity.description.trim() ? " — " + escapeMarkdownText(entity.description) : ""));
         if (entity.details.trim()) {
-          lines.push(...entity.details.split(/\\r?\\n/).map((line) => "  > " + escapeMarkdownText(line)));
+          lines.push(...entity.details.split(/\r?\n/).map((line) => "  > " + escapeMarkdownText(line)));
         }
       }
       lines.push("");
@@ -126,5 +128,5 @@ export function renderProjectMarkdown(project: ExportableProject): string {
   for (const [index, chapter] of project.chapters.entries()) {
     lines.push(`<a id="chapter-${index + 1}"></a>`, "## " + escapeMarkdownText(chapter.title), "", htmlToMarkdown(chapter.content), "", `<!-- 字数：${chapter.wordCount} -->`, "", "---", "");
   }
-  return `<!-- Novel Studio Markdown Export | ${project.createdAt.toISOString()} -->\\n\\n${lines.filter((line) => line !== undefined).join("\\n").replace(/\\n{4,}/g, "\\n\\n\\n").trim()}\\n`;
+  return `<!-- Novel Studio Markdown Export | ${project.createdAt.toISOString()} -->\n\n${lines.filter((line) => line !== undefined).join("\n").replace(/\n{4,}/g, "\n\n\n").trim()}\n`;
 }
