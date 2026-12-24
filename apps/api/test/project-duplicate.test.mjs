@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { ProjectsService } = require("../dist/projects/projects.service.js");
 
 function makeService({ rows = [{ id: "source-1" }], source } = {}) {
-  const calls = { lock: false, find: null, create: null, storyEntities: [], outlineNodes: [] };
+  const calls = { lock: false, find: null, create: null, storyEntities: [], outlineNodes: [], timelineEvents: [] };
   const tx = {
     $queryRaw: async () => { calls.lock = true; return rows; },
     project: {
@@ -15,6 +15,9 @@ function makeService({ rows = [{ id: "source-1" }], source } = {}) {
     },
     storyEntity: {
       createMany: async ({ data }) => { calls.storyEntities.push(...data); return { count: data.length }; },
+    },
+    timelineEvent: {
+      createMany: async ({ data }) => { calls.timelineEvents.push(...data); return { count: data.length }; },
     },
     outlineNode: {
       create: async ({ data }) => {
@@ -54,6 +57,7 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
   assert.equal(calls.create.data.status, "ACTIVE");
   assert.deepEqual(calls.create.data.chapters.create, source.chapters);
   assert.deepEqual(calls.storyEntities, [{ projectId: "copy-1", ...source.storyEntities[0] }]);
+  assert.deepEqual(calls.timelineEvents, [{ projectId: "copy-1", ...source.timelineEvents[0] }]);
   assert.deepEqual(calls.outlineNodes.map(({ id, ...node }) => node), [
     { projectId: "copy-1", parentId: null, title: "第一幕", summary: "开端", sortOrder: 0 },
     { projectId: "copy-1", parentId: "copy-node-1", title: "相遇", summary: "主角登场", sortOrder: 0 },
@@ -75,7 +79,7 @@ test("rejects a source that disappears after the ownership lock query", async ()
 });
 
 test("truncates duplicate titles by Unicode code point without splitting surrogate pairs", async () => {
-  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [], outlineNodes: [], storyEntities: [] };
+  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [], outlineNodes: [], storyEntities: [], timelineEvents: [] };
   const { service, calls } = makeService({ source });
   await service.duplicate("owner-1", "source-1");
   const title = calls.create.data.title;
