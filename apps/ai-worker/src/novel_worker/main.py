@@ -83,6 +83,8 @@ async def report_progress(task_id: str, progress: int, phase: str) -> dict:
     except (httpx.HTTPError, RuntimeError) as exc:
         logger.warning("Unable to report AI task %s progress (%s)", task_id, type(exc).__name__)
         return {}
+
+
 async def fetch_task_payload(task_id: str) -> TaskPayload:
     async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         response = await client.get(
