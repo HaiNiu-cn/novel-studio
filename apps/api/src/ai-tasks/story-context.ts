@@ -1,5 +1,5 @@
 export type StoryContextOutlineNode = { id: string; parentId: string | null; title: string; summary: string; sortOrder: number };
-export type StoryContextEntity = { type: string; name: string; description: string; details: string; sortOrder: number; states?: { label: string; description: string; sortOrder: number; chapterTitle?: string | null }[] };
+export type StoryContextEntity = { type: string; name: string; description: string; details: string; sortOrder: number; states?: { label: string; description: string; sortOrder: number; chapter?: { title: string } | null }[] };
 export type StoryContextTimelineEvent = { storyDate: string; title: string; summary: string; sortOrder: number };
 export type StoryContextMemory = { type: string; status: string; title: string; content: string; sortOrder: number };
 
@@ -91,7 +91,8 @@ export function buildProjectStoryContext(input: {
       append("· " + (TYPE_LABELS[type] ?? type));
       for (const entity of entities.filter((item) => item.type === type).sort((a, b) => a.sortOrder - b.sortOrder)) {
         append("- " + clean(entity.name, 180) + (entity.description ? "： " + clean(entity.description, 500) : ""));
-        if (entity.details) append("  " + clean(entity.details, 800));\n        for (const state of (entity.states ?? []).slice(0, 12).sort((a, b) => a.sortOrder - b.sortOrder)) {\n          append("  · 状态" + (state.chapterTitle ? "（" + clean(state.chapterTitle, 100) + "）" : "") + "：" + clean(state.label, 160) + (state.description ? " — " + clean(state.description, 500) : ""));\n        }
+        if (entity.details) append("  " + clean(entity.details, 800));
+        for (const state of (entity.states ?? []).slice(0, 12).sort((a, b) => a.sortOrder - b.sortOrder)) {\n          append("  · 状态" + (state.chapter?.title ? "（" + clean(state.chapter.title, 100) + "）" : "") + "：" + clean(state.label, 160) + (state.description ? " — " + clean(state.description, 500) : ""));\n        }
       }
     }
   }
