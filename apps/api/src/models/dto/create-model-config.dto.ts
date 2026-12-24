@@ -1,10 +1,10 @@
-import { IsBoolean, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class CreateModelConfigDto {
   @IsString() @MinLength(1) @MaxLength(80)
   name!: string;
 
-  @IsOptional() @IsString() @MaxLength(40)
+  @IsOptional() @IsIn(["openai-compatible", "ollama", "vllm"])
   provider?: string;
 
   @IsUrl({ require_tld: false }) @MaxLength(500)
@@ -13,8 +13,8 @@ export class CreateModelConfigDto {
   @IsString() @MinLength(1) @MaxLength(120)
   model!: string;
 
-  @IsString() @MinLength(8) @MaxLength(500)
-  apiKey!: string;
+  @IsOptional() @IsString() @MinLength(8) @MaxLength(500)
+  apiKey?: string;
 
   @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0) @Max(999999.999999)
   inputPricePerMillion?: number;

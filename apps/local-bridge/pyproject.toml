@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novel-studio-local-bridge"
+version = "0.1.0"
+description = "Secure local Ollama and vLLM worker bridge for Novel Studio"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.28"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+
+[project.scripts]
+novel-studio-bridge = "novel_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

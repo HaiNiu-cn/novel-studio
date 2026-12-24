@@ -78,3 +78,9 @@ jobs:
         run: pytest
       - name: Lint worker
         run: ruff check src tests
+      - name: Install Local Bridge
+        run: pip install -e "../local-bridge[dev]"
+      - name: Run Local Bridge tests
+        run: cd ../local-bridge && pytest
+      - name: Lint Local Bridge
+        run: cd ../local-bridge && ruff check src tests

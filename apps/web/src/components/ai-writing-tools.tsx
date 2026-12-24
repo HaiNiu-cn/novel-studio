@@ -14,6 +14,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
   const [task, setTask] = useState<Task | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [localBridgeMode, setLocalBridgeMode] = useState(false);
   const [error, setError] = useState("");
   const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -35,7 +36,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
   }
 
   async function run(type: "CONTINUE" | "POLISH" | "EXPAND" | "CONSISTENCY_CHECK") {
-    setBusy(true); setError(""); setTask(null);
+    setBusy(true); setError(""); setTask(null); setLocalBridgeMode(false);
     try {
       const prompt = instruction.trim() || (type === "CONTINUE" ? "请接着当前章节继续写作，保持人物、叙事视角和语言风格一致。" : type === "POLISH" ? "请润色当前章节，提升语言流畅度和表现力，保持原有情节与事实。" : type === "EXPAND" ? "请扩写当前章节，补充必要的细节、动作和环境描写。" : "请检查当前章节与本作品设定、时间线及其他章节之间的一致性。列出明确矛盾、潜在风险、引用证据和建议，不要改写正文。");
       const fingerprint = JSON.stringify({ type, prompt, context, projectId, chapterId });
@@ -49,6 +50,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "AI 任务提交失败");
       submissionRef.current = null;
+      setLocalBridgeMode(Boolean(data.localExecution));
       setTask(data);
       await pollTask(data.id);
     } catch (e) { setError(e instanceof Error ? e.message : "AI 生成失败"); }
@@ -97,6 +99,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
       {task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
       {task && (task.retryCount ?? 0) < 3 && (task.status === "FAILED" || (task.status === "CANCELLED" && !task.startedAt)) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
     </div>
+    {localBridgeMode && <p className="quiet" role="status">此任务使用本地模型，等待 Local Bridge 在你的电脑上领取并执行。请保持 Bridge 客户端运行。</p>}
     {task && <p className="task-status" role="status">任务状态：{statusLabels[task.status] ?? task.status}{(task.retryCount ?? 0) > 0 ? ` · 已重试 ${task.retryCount}/3 次` : ""}</p>}
     {error && <p className="form-error">{error}</p>}
     {task?.status === "COMPLETED" && task.output?.text && <div className="ai-result"><div className="ai-result-head"><strong>生成结果</strong><button className="text-button" onClick={() => navigator.clipboard.writeText(task.output?.text ?? "")}>复制结果</button></div><pre>{task.output.text}</pre></div>}
