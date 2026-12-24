@@ -92,7 +92,9 @@ export function buildProjectStoryContext(input: {
       for (const entity of entities.filter((item) => item.type === type).sort((a, b) => a.sortOrder - b.sortOrder)) {
         append("- " + clean(entity.name, 180) + (entity.description ? "： " + clean(entity.description, 500) : ""));
         if (entity.details) append("  " + clean(entity.details, 800));
-        for (const state of (entity.states ?? []).slice(0, 12).sort((a, b) => a.sortOrder - b.sortOrder)) {\n          append("  · 状态" + (state.chapter?.title ? "（" + clean(state.chapter.title, 100) + "）" : "") + "：" + clean(state.label, 160) + (state.description ? " — " + clean(state.description, 500) : ""));\n        }
+        for (const state of (entity.states ?? []).slice(0, 12).sort((a, b) => a.sortOrder - b.sortOrder)) {
+          append("  · 状态" + (state.chapter?.title ? "（" + clean(state.chapter.title, 100) + "）" : "") + "：" + clean(state.label, 160) + (state.description ? " — " + clean(state.description, 500) : ""));
+        }
       }
     }
   }
