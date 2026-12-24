@@ -77,3 +77,46 @@ def test_docx_export_converts_editor_html_to_text(monkeypatch):
     assert "加粗文本" in text
     assert "第二段" in text
     assert "<p>" not in text
+
+
+
+def test_docx_import_preserves_inline_marks_and_paragraph_structure(monkeypatch):
+    monkeypatch.setenv("AI_WORKER_SHARED_SECRET", SECRET)
+    document = Document()
+    document.add_heading("第一章", level=1)
+    paragraph = document.add_paragraph()
+    paragraph.add_run("加粗").bold = True
+    paragraph.add_run("斜体").italic = True
+    paragraph.add_run("下划线").underline = True
+    stream = io.BytesIO()
+    document.save(stream)
+    response = TestClient(app).post(
+        "/documents/docx/import",
+        headers={"x-worker-secret": SECRET},
+        files={"file": ("story.docx", stream.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+    assert response.status_code == 200
+    content = response.json()["chapters"][0]["content"]
+    assert "<strong>加粗</strong>" in content
+    assert "<em>斜体</em>" in content
+    assert "<u>下划线</u>" in content
+
+
+def test_docx_export_preserves_inline_marks_and_lists(monkeypatch):
+    monkeypatch.setenv("AI_WORKER_SHARED_SECRET", SECRET)
+    response = TestClient(app).post(
+        "/documents/docx/export",
+        headers={"x-worker-secret": SECRET},
+        json={"title": "星海", "chapters": [{
+            "title": "第一章",
+            "content": "<p><strong>加粗</strong>与<em>斜体</em>和<u>下划线</u></p><ul><li>列表项</li></ul>",
+            "sortOrder": 0,
+        }]},
+    )
+    assert response.status_code == 200
+    parsed = Document(io.BytesIO(response.content))
+    body = [paragraph for paragraph in parsed.paragraphs if paragraph.text not in {"星海", "第一章"}]
+    assert any(run.text == "加粗" and run.bold for paragraph in body for run in paragraph.runs)
+    assert any(run.text == "斜体" and run.italic for paragraph in body for run in paragraph.runs)
+    assert any(run.text == "下划线" and run.underline for paragraph in body for run in paragraph.runs)
+    assert any(paragraph.style.name == "List Bullet" for paragraph in body)
