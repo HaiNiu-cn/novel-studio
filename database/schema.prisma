@@ -72,6 +72,7 @@ model User {
   sessions     Session[]
   passwordResetTokens PasswordResetToken[]
   auditLogs AuditLog[]
+  bridges Bridge[]
 }
 
 
@@ -118,6 +119,20 @@ model AuditLog {
   createdAt    DateTime @default(now())
   @@index([userId, createdAt])
   @@index([resourceType, resourceId, createdAt])
+}
+
+
+model Bridge {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String   @db.VarChar(80)
+  tokenHash  String   @unique
+  lastSeenAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@index([ownerId, revokedAt, createdAt])
 }
 
 model Project {
