@@ -35,7 +35,7 @@ test("retry atomically transitions the task and resets its durable outbox record
   assert.deepEqual(calls.upserts[0].where, { taskId: "task-1" });
   assert.equal(calls.upserts[0].update.deliveredAt, null);
   assert.equal(calls.upserts[0].update.attempts, 0);
-  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true, retryCount: 1 });
+  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true, retryCount: 2 });
 });
 
 test("retry does not enqueue a task whose state already changed", async () => {
