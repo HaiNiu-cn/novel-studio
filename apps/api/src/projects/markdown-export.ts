@@ -7,6 +7,7 @@ export type ExportableProject = {
   outlineNodes?: ExportableOutlineNode[];
   storyEntities?: ExportableStoryEntity[];
   timelineEvents?: ExportableTimelineEvent[];
+  storyMemories?: ExportableStoryMemory[];
 };
 
 function decodeEntities(value: string): string {
@@ -60,6 +61,7 @@ export function htmlToMarkdown(input: string): string {
 export type ExportableOutlineNode = { id: string; parentId: string | null; title: string; summary: string; sortOrder: number };
 export type ExportableStoryEntity = { type: string; name: string; description: string; details: string; sortOrder: number; states?: Array<{ label: string; description: string; sortOrder: number }> };
 export type ExportableTimelineEvent = { storyDate: string; title: string; summary: string; sortOrder: number };
+export type ExportableStoryMemory = { type: string; status: string; title: string; content: string; sortOrder: number };
 
 function escapeMarkdownText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -101,6 +103,7 @@ export function renderProjectMarkdown(project: ExportableProject): string {
   const outlineNodes = project.outlineNodes ?? [];
   const storyEntities = project.storyEntities ?? [];
   const timelineEvents = project.timelineEvents ?? [];
+  const storyMemories = project.storyMemories ?? [];
   const lines = [
     "# " + escapeMarkdownText(project.title.trim() || "未命名作品"),
     "",
@@ -136,6 +139,16 @@ export function renderProjectMarkdown(project: ExportableProject): string {
       const date = event.storyDate.trim() ? escapeMarkdownText(event.storyDate) + " · " : "";
       lines.push("- **" + date + escapeMarkdownText(event.title) + "**");
       if (event.summary.trim()) lines.push("  - " + escapeMarkdownText(event.summary));
+    }
+    lines.push("");
+  }
+  if (storyMemories.length) {
+    lines.push("---", "", "## 故事记忆与伏笔", "");
+    for (const memory of [...storyMemories].sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder)) {
+      const typeLabel = memory.type === "FORESHADOWING" ? "伏笔" : "故事记忆";
+      const statusLabel = memory.status === "RESOLVED" ? "已解决" : "进行中";
+      lines.push("- **[" + typeLabel + " · " + statusLabel + "] " + escapeMarkdownText(memory.title) + "**");
+      if (memory.content.trim()) lines.push(...memory.content.split(/\r?\n/).map((line) => "  > " + escapeMarkdownText(line)));
     }
     lines.push("");
   }

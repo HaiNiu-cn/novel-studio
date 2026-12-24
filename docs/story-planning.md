@@ -41,3 +41,13 @@ Timeline events use free-form story dates so authors can use fictional calendars
 - `DELETE /api/projects/:projectId/story-bible/:entityId/states/:stateId` — delete a state record.
 
 State records can only be attached to `CHARACTER` entities in the same project. Optional chapter associations are checked against the same project; deleting a chapter clears the association, while deleting the character removes its state records. All writes serialize on the owner-checked project row. Character states are included in Markdown exports and project duplication.
+
+
+## Story memories and foreshadowing
+
+- `GET /api/projects/:projectId/story-memories` — list project memories and foreshadowing in configured order.
+- `POST /api/projects/:projectId/story-memories` — create a `MEMORY` or `FORESHADOWING` record with a title, optional content, optional chapter link, and optional status.
+- `PATCH /api/projects/:projectId/story-memories/:memoryId` — update the type, title, content, status, or chapter association.
+- `DELETE /api/projects/:projectId/story-memories/:memoryId` — delete a record.
+
+Statuses are `ACTIVE` and `RESOLVED`. Chapter links must reference a chapter in the same project; deleting a linked chapter clears the association. Writes lock the owner-checked project. Records are included in AI story context, Markdown export, and project duplication, with chapter links remapped to copied chapters.

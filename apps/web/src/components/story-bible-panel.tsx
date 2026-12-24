@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CharacterStateManager } from "./character-state-manager";
+import { StoryMemoryPanel } from "./story-memory-panel";
 
 type OutlineNode = {
   id: string;
@@ -18,7 +19,7 @@ type StoryEntity = {
   description: string;
   details: string;
 };
-type Tab = "outline" | "bible";
+type Tab = "outline" | "bible" | "memories";
 type EntityFilter = "ALL" | EntityType;
 const typeLabels: Record<EntityType, string> = {
   CHARACTER: "人物", LOCATION: "地点", FACTION: "势力",
@@ -193,6 +194,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
       <div className="story-tabs" role="tablist" aria-label="故事资料类型">
         <button role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "selected" : ""} onClick={() => setTab("outline")}>故事大纲</button>
         <button role="tab" aria-selected={tab === "bible"} className={tab === "bible" ? "selected" : ""} onClick={() => setTab("bible")}>人物与设定</button>
+        <button role="tab" aria-selected={tab === "memories"} className={tab === "memories" ? "selected" : ""} onClick={() => setTab("memories")}>记忆与伏笔</button>
       </div>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -216,7 +218,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         </article>; })}
         {!orderedOutline.length && <p className="quiet story-empty">还没有大纲节点。先创建一个故事阶段或章节概要。</p>}
       </div>
-    </> : <>
+    </> : tab === "bible" ? <>
       <form className="story-create-form entity-create-form" onSubmit={createEntity}>
         <label>类别<select value={entityType} onChange={(event) => setEntityType(event.target.value as EntityType)}>{Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>名称<input value={entityName} onChange={(event) => setEntityName(event.target.value)} maxLength={180} required placeholder="例如：林澈" /></label>
@@ -248,6 +250,6 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         {!entities.length && <p className="quiet story-empty">还没有人物或世界观设定。添加条目后，这里会成为作品的资料库。</p>}
         {entities.length > 0 && !filteredEntities.length && <p className="quiet story-empty">没有符合当前搜索和筛选条件的设定。</p>}
       </div>
-    </>}
+    </> : <StoryMemoryPanel projectId={projectId} />}
   </section>;
 }

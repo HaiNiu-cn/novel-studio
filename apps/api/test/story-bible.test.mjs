@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { StoryBibleService } = require("../dist/story-bible/story-bible.service.js");
 
 function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
-  const calls = { outlineCreates: [], outlineUpdates: [], outlineReorders: [], entityCreates: [], entityUpdates: [], stateCreates: [], stateUpdates: [], stateDeletes: [], rawLocks: 0 };
+  const calls = { outlineCreates: [], outlineUpdates: [], outlineReorders: [], entityCreates: [], entityUpdates: [], stateCreates: [], stateUpdates: [], stateDeletes: [], memoryCreates: [], memoryUpdates: [], memoryDeletes: [], rawLocks: 0 };
   const tx = {
     $queryRaw: async () => { calls.rawLocks += 1; return projectExists ? [{ id: "project-1" }] : []; },
     outlineNode: {
@@ -31,6 +31,12 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
       findUniqueOrThrow: async ({ where }) => ({ id: where.id }),
       deleteMany: async (args) => { calls.stateDeletes.push(args); return { count: 1 }; },
     },
+    storyMemory: {
+      findFirst: async ({ where }) => where.id === "memory-1" ? { id: "memory-1" } : null,
+      create: async ({ data }) => { calls.memoryCreates.push(data); return { id: "memory-new", ...data }; },
+      update: async ({ where, data }) => { calls.memoryUpdates.push({ where, data }); return { id: where.id, ...data }; },
+      deleteMany: async (args) => { calls.memoryDeletes.push(args); return { count: 1 }; },
+    },
   };
   const prisma = {
     $transaction: async (callback) => callback(tx),
@@ -45,6 +51,7 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
       deleteMany: async (args) => { calls.entityDeleteWhere = args.where; return { count: 1 }; },
     },
     characterState: { findMany: async (args) => { calls.stateListWhere = args.where; return []; } },
+    storyMemory: { findMany: async (args) => { calls.memoryListWhere = args.where; return []; } },
   };
   return { service: new StoryBibleService(prisma), calls, tx };
 }
@@ -142,4 +149,23 @@ test("character state rejects chapters from another project and scopes updates/d
   assert.deepEqual(calls.stateUpdates[0], { where: { id: "state-1" }, data: { label: "新状态", chapterId: null } });
   await service.deleteCharacterState("owner-1", "project-1", "character-1", "state-1");
   assert.deepEqual(calls.stateDeletes[0].where, { id: "state-1", characterId: "character-1", character: { projectId: "project-1", type: "CHARACTER" } });
+});
+
+test("story memories are listed with owner scope and created under the project lock", async () => {
+  const { service, calls } = makeService();
+  await service.listStoryMemories("owner-1", "project-1");
+  assert.deepEqual(calls.memoryListWhere, { projectId: "project-1", project: { ownerId: "owner-1", status: { not: "DELETED" } } });
+  const result = await service.createStoryMemory("owner-1", "project-1", { type: "FORESHADOWING", title: "钟楼三声", content: "第三幕回收", chapterId: "chapter-1" });
+  assert.equal(calls.rawLocks, 1);
+  assert.deepEqual(calls.memoryCreates[0], { projectId: "project-1", chapterId: "chapter-1", type: "FORESHADOWING", status: "ACTIVE", title: "钟楼三声", content: "第三幕回收", sortOrder: 0 });
+  assert.equal(result.id, "memory-new");
+});
+
+test("story memories reject foreign chapter links and scope updates and deletes", async () => {
+  const { service, calls } = makeService();
+  await assert.rejects(() => service.createStoryMemory("owner-1", "project-1", { type: "MEMORY", title: "私密线索", chapterId: "foreign-chapter" }), /关联章节不属于当前作品/);
+  await service.updateStoryMemory("owner-1", "project-1", "memory-1", { status: "RESOLVED", chapterId: null });
+  assert.deepEqual(calls.memoryUpdates[0], { where: { id: "memory-1" }, data: { status: "RESOLVED", chapterId: null } });
+  await service.deleteStoryMemory("owner-1", "project-1", "memory-1");
+  assert.deepEqual(calls.memoryDeletes[0].where, { id: "memory-1", projectId: "project-1" });
 });

@@ -94,3 +94,18 @@ test("exports story timeline events in their configured order", () => {
   assert.match(markdown, /第 1 年/);
   assert.match(markdown, /战争开始/);
 });
+
+test("exports story memories and foreshadowing status", () => {
+  const markdown = renderProjectMarkdown({
+    title: "伏笔测试", description: null, genre: null, createdAt: new Date("2026-12-24T00:00:00.000Z"), chapters: [],
+    storyMemories: [
+      { type: "FORESHADOWING", status: "ACTIVE", title: "钟楼三声", content: "第三幕回收", sortOrder: 1 },
+      { type: "MEMORY", status: "RESOLVED", title: "旧钥匙", content: "已经使用", sortOrder: 0 },
+    ],
+  });
+  assert.match(markdown, /## 故事记忆与伏笔/);
+  assert.match(markdown, /伏笔 · 进行中/);
+  assert.match(markdown, /故事记忆 · 已解决/);
+  assert.ok(markdown.indexOf("钟楼三声") < markdown.indexOf("旧钥匙"));
+  assert.match(markdown, /第三幕回收/);
+});

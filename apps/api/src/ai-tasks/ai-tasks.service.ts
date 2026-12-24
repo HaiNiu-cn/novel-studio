@@ -55,7 +55,7 @@ export class AiTasksService implements OnModuleDestroy {
       }
       let storyContext = "";
       if (input.projectId) {
-        const [outlineNodes, storyEntities, timelineEvents] = await Promise.all([
+        const [outlineNodes, storyEntities, timelineEvents, storyMemories] = await Promise.all([
           tx.outlineNode.findMany({
             where: { projectId: input.projectId },
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -74,8 +74,14 @@ export class AiTasksService implements OnModuleDestroy {
             take: 60,
             select: { storyDate: true, title: true, summary: true, sortOrder: true },
           }),
+          tx.storyMemory.findMany({
+            where: { projectId: input.projectId },
+            orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+            take: 60,
+            select: { type: true, status: true, title: true, content: true, sortOrder: true },
+          }),
         ]);
-        storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents });
+        storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents, storyMemories });
       }
       let chapterContext = "";
       if (input.chapterId) {

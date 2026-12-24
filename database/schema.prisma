@@ -22,6 +22,16 @@ enum StoryEntityType {
   EVENT
 }
 
+enum StoryMemoryType {
+  MEMORY
+  FORESHADOWING
+}
+
+enum StoryMemoryStatus {
+  ACTIVE
+  RESOLVED
+}
+
 enum ChapterStatus {
   DRAFT
   IN_PROGRESS
@@ -75,6 +85,7 @@ model Project {
   outlineNodes OutlineNode[]
   storyEntities StoryEntity[]
   timelineEvents TimelineEvent[]
+  storyMemories StoryMemory[]
   @@index([ownerId, updatedAt])
   @@index([ownerId, status, updatedAt])
 }
@@ -93,6 +104,7 @@ model Chapter {
   updatedAt   DateTime         @updatedAt
   versions    ChapterVersion[]
   characterStates CharacterState[]
+  storyMemories StoryMemory[]
   @@index([projectId, sortOrder])
 }
 
@@ -203,5 +215,22 @@ model CharacterState {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   @@index([characterId, sortOrder])
+  @@index([chapterId])
+}
+
+model StoryMemory {
+  id          String            @id @default(cuid())
+  projectId   String
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  chapterId   String?
+  chapter     Chapter?          @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  type        StoryMemoryType
+  status      StoryMemoryStatus @default(ACTIVE)
+  title       String
+  content     String            @default("") @db.Text
+  sortOrder   Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  @@index([projectId, type, status, sortOrder])
   @@index([chapterId])
 }

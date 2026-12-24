@@ -3,6 +3,7 @@ import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { CreateOutlineNodeDto, ReorderOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
 import { CreateCharacterStateDto, UpdateCharacterStateDto } from "./dto/character-state.dto";
+import { CreateStoryMemoryDto, UpdateStoryMemoryDto } from "./dto/story-memory.dto";
 import { StoryBibleService } from "./story-bible.service";
 
 @UseGuards(AuthGuard)
@@ -70,6 +71,25 @@ export class StoryBibleController {
     return this.storyBible.deleteCharacterState(req.user.sub, projectId, entityId, stateId);
   }
 
+  @Get("story-memories")
+  listStoryMemories(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string) {
+    return this.storyBible.listStoryMemories(req.user.sub, projectId);
+  }
+
+  @Post("story-memories")
+  createStoryMemory(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Body() body: CreateStoryMemoryDto) {
+    return this.storyBible.createStoryMemory(req.user.sub, projectId, body);
+  }
+
+  @Patch("story-memories/:memoryId")
+  updateStoryMemory(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("memoryId") memoryId: string, @Body() body: UpdateStoryMemoryDto) {
+    return this.storyBible.updateStoryMemory(req.user.sub, projectId, memoryId, body);
+  }
+
+  @Delete("story-memories/:memoryId")
+  deleteStoryMemory(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("memoryId") memoryId: string) {
+    return this.storyBible.deleteStoryMemory(req.user.sub, projectId, memoryId);
+  }
   @Delete("story-bible/:entityId")
   deleteEntity(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string) {
     return this.storyBible.deleteEntity(req.user.sub, projectId, entityId);

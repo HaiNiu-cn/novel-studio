@@ -27,7 +27,7 @@ The API locks the owning user row while checking limits and creating or re-queue
 
 ## Project story context
 
-When a task is created with a project ID, the API reads that owner's outline nodes, story-bible entities, and timeline events inside the same project-validated transaction. It assembles a bounded reference block (up to 12,000 characters and 60 records per source) and prepends it to the current chapter context. The combined context is capped at 42,000 characters. Tasks without a project ID keep the caller-provided context unchanged.
+When a task is created with a project ID, the API reads that owner's outline nodes, story-bible entities, timeline events, and story memories/foreshadowing inside the same project-validated transaction. It assembles a bounded reference block (up to 12,000 characters and 60 records per source) and prepends it to the current chapter context. The combined context is capped at 42,000 characters. Tasks without a project ID keep the caller-provided context unchanged.
 
 The queue still contains only an opaque task ID. The worker retrieves the persisted prompt and assembled context through the authenticated internal task-payload endpoint; project reference data and provider credentials are not placed in Redis messages.
 
