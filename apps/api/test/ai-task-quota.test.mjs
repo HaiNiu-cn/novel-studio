@@ -21,6 +21,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     bridge: { count: async () => bridgeCount },
     aITaskOutbox: { create: async (args) => { calls.outboxCreates.push(args); return args.data; } },
     aITask: {
+      aggregate: async () => ({ _sum: { totalTokens: 0, reservedTokens: 0 } }),
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
       findFirst: async (args) => { calls.idempotencyLookup = args; return existingTask; },
       create: async (args) => { calls.creates.push(args); return { id: "task-1", ...args.data, retryCount: 0 }; },
