@@ -20,10 +20,11 @@ export class BridgeGuard implements CanActivate {
       select: { id: true, ownerId: true, revokedAt: true },
     });
     if (!bridge || bridge.revokedAt) throw new UnauthorizedException("Bridge 凭据无效或已撤销");
-    await this.prisma.bridge.updateMany({
+    const touched = await this.prisma.bridge.updateMany({
       where: { id: bridge.id, revokedAt: null },
       data: { lastSeenAt: new Date() },
     });
+    if (touched.count !== 1) throw new UnauthorizedException("Bridge 凭据已撤销");
     request.bridge = { id: bridge.id, ownerId: bridge.ownerId };
     return true;
   }
