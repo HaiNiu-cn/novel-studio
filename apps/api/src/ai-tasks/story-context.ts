@@ -95,7 +95,7 @@ export function buildChapterContinuityContext(
 ): string {
   const lines = ["【当前章节】" + clean(currentTitle, 180)];
   if (previousChapter) {
-    const previousText = previousChapter.content
+    const previousText = previousChapter.content.slice(0, 20_000)
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
