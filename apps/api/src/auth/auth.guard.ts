@@ -3,7 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import type { Request } from "express";
 import { PrismaService } from "../prisma/prisma.service";
 
-type AccessTokenPayload = { sub: string; email: string; ver?: number };
+type AccessTokenPayload = { sub: string; email: string; ver?: number; sid?: string };
 
 export interface AuthenticatedRequest extends Request {
   user: { sub: string; email: string };
@@ -31,7 +31,8 @@ export class AuthGuard implements CanActivate {
       !payload.sub ||
       typeof payload.email !== "string" ||
       !payload.email ||
-      (payload.ver !== undefined && (!Number.isInteger(payload.ver) || payload.ver < 0))
+      (payload.ver !== undefined && (!Number.isInteger(payload.ver) || payload.ver < 0)) ||
+      (payload.sid !== undefined && (typeof payload.sid !== "string" || !payload.sid))
     ) {
       throw new UnauthorizedException("登录状态已失效，请重新登录");
     }
@@ -45,6 +46,14 @@ export class AuthGuard implements CanActivate {
     });
     if (!user || user.tokenVersion !== tokenVersion) {
       throw new UnauthorizedException("登录状态已失效，请重新登录");
+    }
+
+    if (payload.sid) {
+      const session = await this.prisma.session.findFirst({
+        where: { id: payload.sid, userId: payload.sub, revokedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (!session) throw new UnauthorizedException("登录会话已失效，请重新登录");
     }
 
     request.user = { sub: payload.sub, email: payload.email };
