@@ -107,38 +107,136 @@ export class BillingService {
   }
 
   async handleWebhookEvent(event: Record<string, any>) {
-    const type = event.type;
+    const eventId = typeof event.id === "string" ? event.id : "";
+    const type = typeof event.type === "string" ? event.type : "";
+    if (!eventId || eventId.length > 255 || !type) {
+      throw new BadRequestException("Stripe event ID or type is missing");
+    }
+
+    const eventCreatedAt = Number.isSafeInteger(event.created) && event.created > 0
+      ? new Date(event.created * 1000)
+      : null;
+    const now = new Date();
+
+    try {
+      await this.prisma.stripeWebhookEvent.create({
+        data: {
+          eventId,
+          eventType: type,
+          stripeCreatedAt: eventCreatedAt,
+          processingAt: now,
+          attempts: 1,
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "P2002") throw error;
+      const reclaimBefore = new Date(Date.now() - 5 * 60_000);
+      const claim = await this.prisma.stripeWebhookEvent.updateMany({
+        where: {
+          eventId,
+          processedAt: null,
+          OR: [{ processingAt: null }, { processingAt: { lt: reclaimBefore } }],
+        },
+        data: { processingAt: now, attempts: { increment: 1 }, lastError: null },
+      });
+      if (claim.count === 0) {
+        const existing = await this.prisma.stripeWebhookEvent.findUnique({
+          where: { eventId },
+          select: { processedAt: true },
+        });
+        if (existing?.processedAt) return { received: true, duplicate: true };
+        throw new ServiceUnavailableException("Stripe webhook event is already being processed");
+      }
+    }
+
+    try {
+      const outcome = await this.processWebhookEvent(event, eventCreatedAt);
+      await this.prisma.stripeWebhookEvent.update({
+        where: { eventId },
+        data: { processedAt: new Date(), processingAt: null, lastError: null },
+      });
+      return { received: true, ...(outcome ?? {}) };
+    } catch (error) {
+      await this.prisma.stripeWebhookEvent.update({
+        where: { eventId },
+        data: { processingAt: null, lastError: "Processing failed; awaiting Stripe retry" },
+      }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async processWebhookEvent(
+    event: Record<string, any>,
+    eventCreatedAt: Date | null,
+  ): Promise<Record<string, boolean>> {
+    const type = event.type as string;
     const object = event.data?.object;
-    if (!object || typeof type !== "string") return { received: true };
+    if (!object) return { ignored: true };
+
+    const isStale = (existing?: { providerUpdatedAt?: Date | null } | null) =>
+      Boolean(eventCreatedAt && existing?.providerUpdatedAt &&
+        eventCreatedAt.getTime() < existing.providerUpdatedAt.getTime());
+
     if (type === "checkout.session.completed") {
       const userId = typeof object.metadata?.userId === "string" ? object.metadata.userId : object.client_reference_id;
       const customerId = typeof object.customer === "string" ? object.customer : null;
       const subscriptionId = typeof object.subscription === "string" ? object.subscription : null;
       if (typeof userId === "string" && customerId && subscriptionId) {
-        const existing = await this.prisma.subscription.findUnique({ where: { userId }, select: { id: true } });
-        if (!existing) {
+        const existing = await this.prisma.subscription.findUnique({
+          where: { userId },
+          select: { status: true, providerSubscriptionId: true },
+        });
+        const replaceable = !existing || ["canceled", "inactive", "unpaid", "incomplete_expired"].includes(existing.status);
+        if (replaceable || existing?.providerSubscriptionId === subscriptionId) {
           const requestedPlan = object.metadata?.planKey;
           const plan = this.plans.listPlans().find((item) => item.key === requestedPlan);
-          await this.prisma.subscription.create({
-            data: { userId, provider: "stripe", providerCustomerId: customerId, providerSubscriptionId: subscriptionId, planKey: plan?.key ?? "free", status: "incomplete" },
+          await this.prisma.subscription.upsert({
+            where: { userId },
+            create: {
+              userId, provider: "stripe", providerCustomerId: customerId,
+              providerSubscriptionId: subscriptionId, planKey: plan?.key ?? "free",
+              status: "incomplete", providerUpdatedAt: eventCreatedAt,
+            },
+            update: {
+              providerCustomerId: customerId, providerSubscriptionId: subscriptionId,
+              planKey: plan?.key ?? "free", status: "incomplete", providerUpdatedAt: eventCreatedAt,
+            },
           });
         }
       }
-    } else if (type === "customer.subscription.created" || type === "customer.subscription.updated" || type === "customer.subscription.deleted") {
+    } else if (
+      type === "customer.subscription.created" ||
+      type === "customer.subscription.updated" ||
+      type === "customer.subscription.deleted"
+    ) {
       const customerId = typeof object.customer === "string" ? object.customer : null;
       const subscriptionId = typeof object.id === "string" ? object.id : null;
+      if (!subscriptionId) return { ignored: true };
+      const existingBySubscription = await this.prisma.subscription.findUnique({
+        where: { providerSubscriptionId: subscriptionId },
+        select: { userId: true, providerUpdatedAt: true },
+      });
+      if (isStale(existingBySubscription)) return { ignored: true, stale: true };
+
       const priceId = object.items?.data?.[0]?.price?.id;
       const mappedPlan = this.plans.listPlans().find((plan) => plan.stripePriceId && plan.stripePriceId === priceId);
-      let userId = typeof object.metadata?.userId === "string" ? object.metadata.userId : null;
+      let userId = typeof object.metadata?.userId === "string"
+        ? object.metadata.userId
+        : existingBySubscription?.userId ?? null;
       if (!userId && customerId) {
-        const existing = await this.prisma.subscription.findFirst({ where: { providerCustomerId: customerId }, select: { userId: true, planKey: true } });
+        const existing = await this.prisma.subscription.findFirst({
+          where: { providerCustomerId: customerId },
+          select: { userId: true },
+        });
         userId = existing?.userId ?? null;
       }
-      if (!userId || !subscriptionId) return { received: true, ignored: true };
+      if (!userId) return { ignored: true };
+
       const deleted = type === "customer.subscription.deleted";
       const planKey = deleted ? "free" : mappedPlan?.key ?? "free";
       const status = typeof object.status === "string" ? object.status : deleted ? "canceled" : "inactive";
-      const toDate = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? new Date(value * 1000) : null;
+      const toDate = (value: unknown) =>
+        typeof value === "number" && Number.isFinite(value) ? new Date(value * 1000) : null;
       await this.prisma.subscription.upsert({
         where: { userId },
         create: {
@@ -146,12 +244,13 @@ export class BillingService {
           providerSubscriptionId: subscriptionId, priceId: typeof priceId === "string" ? priceId : null,
           planKey, status, currentPeriodStart: toDate(object.current_period_start),
           currentPeriodEnd: toDate(object.current_period_end), cancelAtPeriodEnd: Boolean(object.cancel_at_period_end),
+          providerUpdatedAt: eventCreatedAt,
         },
         update: {
           providerCustomerId: customerId, providerSubscriptionId: subscriptionId,
           priceId: typeof priceId === "string" ? priceId : null, planKey, status,
           currentPeriodStart: toDate(object.current_period_start), currentPeriodEnd: toDate(object.current_period_end),
-          cancelAtPeriodEnd: Boolean(object.cancel_at_period_end),
+          cancelAtPeriodEnd: Boolean(object.cancel_at_period_end), providerUpdatedAt: eventCreatedAt,
         },
       });
       if (deleted || status === "canceled" || status === "unpaid" || status === "incomplete_expired") {
@@ -162,9 +261,33 @@ export class BillingService {
     } else if (type === "invoice.payment_failed") {
       const subscriptionId = typeof object.subscription === "string" ? object.subscription : null;
       if (subscriptionId) {
-        await this.prisma.subscription.updateMany({ where: { providerSubscriptionId: subscriptionId }, data: { status: "past_due" } });
+        const existing = await this.prisma.subscription.findUnique({
+          where: { providerSubscriptionId: subscriptionId },
+          select: { providerUpdatedAt: true },
+        });
+        if (isStale(existing)) return { ignored: true, stale: true };
+        await this.prisma.subscription.updateMany({
+          where: { providerSubscriptionId: subscriptionId },
+          data: { status: "past_due", ...(eventCreatedAt ? { providerUpdatedAt: eventCreatedAt } : {}) },
+        });
+      }
+    } else if (type === "invoice.payment_succeeded" || type === "invoice.paid") {
+      const subscriptionId = typeof object.subscription === "string" ? object.subscription : null;
+      if (subscriptionId) {
+        const existing = await this.prisma.subscription.findUnique({
+          where: { providerSubscriptionId: subscriptionId },
+          select: { userId: true, planKey: true, status: true, providerUpdatedAt: true },
+        });
+        if (!existing || ["canceled", "unpaid", "incomplete_expired"].includes(existing.status)) return { ignored: true };
+        if (isStale(existing)) return { ignored: true, stale: true };
+        await this.prisma.subscription.updateMany({
+          where: { providerSubscriptionId: subscriptionId },
+          data: { status: "active", ...(eventCreatedAt ? { providerUpdatedAt: eventCreatedAt } : {}) },
+        });
+        await this.prisma.user.update({ where: { id: existing.userId }, data: { planKey: existing.planKey } });
       }
     }
-    return { received: true };
+
+    return {};
   }
 }
