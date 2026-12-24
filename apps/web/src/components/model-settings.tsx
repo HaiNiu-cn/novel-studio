@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-type ModelConfig = { id: string; name: string; provider: string; baseUrl: string; model: string; isDefault: boolean };
+type ModelConfig = { id: string; name: string; provider: string; baseUrl: string; model: string; inputPricePerMillion: string | number | null; outputPricePerMillion: string | number | null; isDefault: boolean };
 
 export function ModelSettings() {
   const router = useRouter();
@@ -13,6 +13,8 @@ export function ModelSettings() {
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
   const [model, setModel] = useState("gpt-4o-mini");
   const [apiKey, setApiKey] = useState("");
+  const [inputPricePerMillion, setInputPricePerMillion] = useState("");
+  const [outputPricePerMillion, setOutputPricePerMillion] = useState("");
   const [isDefault, setIsDefault] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,7 +52,7 @@ export function ModelSettings() {
     try {
       const response = await fetch("/api/models", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, provider: "openai-compatible", baseUrl, model, apiKey, isDefault }),
+        body: JSON.stringify({ name, provider: "openai-compatible", baseUrl, model, apiKey, isDefault, ...(inputPricePerMillion.trim() ? { inputPricePerMillion: Number(inputPricePerMillion) } : {}), ...(outputPricePerMillion.trim() ? { outputPricePerMillion: Number(outputPricePerMillion) } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "保存失败");
@@ -65,13 +67,16 @@ export function ModelSettings() {
       <div className="eyebrow">Model connections</div><h1>连接你的 AI 模型。</h1>
       <p className="subtitle">支持 OpenAI 兼容接口。密钥会在服务端加密保存，不会发送给浏览器以外的第三方。</p>
       <div className="settings-card"><h2>已配置模型</h2>
-        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
+        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入 ${item.inputPricePerMillion ?? "未设置"} / 输出 ${item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
       </div>
       <form className="settings-card settings-form" onSubmit={submit}>
         <h2>添加模型服务</h2>
         <label>配置名称<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
         <label>API Base URL<input type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} required placeholder="https://api.example.com/v1" /></label>
         <label>模型名称<input value={model} onChange={(e) => setModel(e.target.value)} required maxLength={120} placeholder="模型服务商提供的 model id" /></label>
+        <label>输入价格（USD / 百万 tokens，可选）<input type="number" min="0" max="999999.999999" step="0.000001" value={inputPricePerMillion} onChange={(e) => setInputPricePerMillion(e.target.value)} placeholder="例如 0.15" /></label>
+        <label>输出价格（USD / 百万 tokens，可选）<input type="number" min="0" max="999999.999999" step="0.000001" value={outputPricePerMillion} onChange={(e) => setOutputPricePerMillion(e.target.value)} placeholder="例如 0.60" /></label>
+        <p className="quiet">价格由你根据服务商当前报价填写；留空则只记录 Token 用量，不估算费用。历史任务会保留提交时的价格快照。</p>
         <label>API Key<input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required minLength={8} maxLength={500} autoComplete="off" placeholder="输入模型服务商 API Key" /></label>
         <button type="button" className="secondary-button" onClick={() => void testConnection()} disabled={testing || !apiKey || !baseUrl || !model}>{testing ? "正在测试连接…" : "测试模型连接"}</button>
         {connectionMessage && <p className={connectionOk ? "form-success" : "form-error"} role="status">{connectionMessage}</p>}
