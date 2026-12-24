@@ -47,6 +47,7 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
     storyEntities: [
       { type: "CHARACTER", name: "林澈", description: "主角", details: "北境来客", sortOrder: 0 },
     ],
+    timelineEvents: [{ storyDate: "帝国历 302 年", title: "雾港失踪案", summary: "主线开启", sortOrder: 0 }],
   };
   const { service, calls } = makeService({ source });
   const result = await service.duplicate("owner-1", "source-1");
