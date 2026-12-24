@@ -6,6 +6,10 @@ import { PrismaService } from "../prisma/prisma.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
+// Use the same bcrypt work factor for unknown accounts to reduce account-enumeration
+// timing differences. The promise is shared so the dummy hash is computed only once.
+const DUMMY_PASSWORD_HASH = hash("novel-studio-invalid-account-password", 12);
+
 @Injectable()
 export class AuthService {
   constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
@@ -42,7 +46,9 @@ export class AuthService {
 
     const email = input.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !(await compare(input.password, user.passwordHash))) {
+    const passwordHash = user?.passwordHash ?? await DUMMY_PASSWORD_HASH;
+    const passwordMatches = await compare(input.password, passwordHash);
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException("邮箱或密码错误");
     }
     return this.issueToken({
