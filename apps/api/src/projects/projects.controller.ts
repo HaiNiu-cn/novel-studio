@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Header, Param, Patch, Post, Req, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { CreateProjectDto } from "./dto/create-project.dto";
 import { UpdateProjectDto } from "./dto/update-project.dto";
@@ -22,6 +23,20 @@ export class ProjectsController {
   @Post(":projectId/duplicate")
   duplicate(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string) {
     return this.projects.duplicate(request.user.sub, projectId);
+  }
+
+  @Post("import/docx")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  importDocx(@Req() request: AuthenticatedRequest, @UploadedFile() file?: { buffer: Buffer; originalname: string; mimetype: string }) {
+    if (!file) throw new BadRequestException("请选择 DOCX 文件");
+    return this.projects.importDocx(request.user.sub, file);
+  }
+
+  @Get(":projectId/export/docx")
+  @Header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+  @Header("Content-Disposition", 'attachment; filename="novel-studio-export.docx"')
+  async exportDocx(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string) {
+    return new StreamableFile(await this.projects.exportDocx(request.user.sub, projectId));
   }
 
   @Post("archive/import")

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
+from .documents import router as documents_router
 from .provider import generate
 from .retry import generate_with_retry as retry_provider
 from .schemas import TaskMessage, TaskPayload
@@ -312,3 +313,5 @@ app = FastAPI(title="Novel Studio AI Worker", version="0.1.0", lifespan=lifespan
 async def health():
     connected = bool(redis and await redis.ping())
     return {"status": "ok" if connected else "degraded", "queue": connected}
+
+app.include_router(documents_router)
