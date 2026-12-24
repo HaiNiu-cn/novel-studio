@@ -49,6 +49,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <button className="primary-button" disabled={busy}>{busy ? "请稍候…" : isRegister ? "创建账号" : "登录"}</button>
         </form>
         <p className="auth-switch">{isRegister ? "已经有账号？" : "还没有账号？"} <Link href={isRegister ? "/login" : "/register"}>{isRegister ? "直接登录" : "创建账号"}</Link></p>
+        {!isRegister && <p className="auth-switch"><Link href="/forgot-password">忘记密码？</Link></p>}
         <p className="auth-footnote">目前为早期版本。请勿使用与其他重要账户相同的密码。</p>
       </section>
     </main>
