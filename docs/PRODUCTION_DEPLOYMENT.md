@@ -4,12 +4,12 @@ The production Compose stack runs PostgreSQL, Redis, MinIO, the API, the AI work
 
 ## Prepare secrets
 
-1. Copy `.env.example` to `.env`.
+1. Copy `.env.production.example` to `.env`; this template intentionally leaves production secrets blank.
 2. Set `NODE_ENV=production`.
-3. Replace every development credential with a unique random secret. In particular set `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MODEL_SECRET_ENCRYPTION_KEY`, and `AI_WORKER_SHARED_SECRET`.
+3. Fill every blank secret with a unique random value. In particular set `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MODEL_SECRET_ENCRYPTION_KEY`, and `AI_WORKER_SHARED_SECRET`.
 4. Pin both `MINIO_IMAGE` and `MINIO_MC_IMAGE` to tested compatible release tags or immutable digests. Do not use `latest` in production.
 5. Set `WEB_ORIGIN` and `APP_PUBLIC_URL` to the public HTTPS origin. Keep the S3 access key and secret aligned with the MinIO credentials and set the bucket name. The one-shot `minio-init` service waits for MinIO and creates the bucket if it does not already exist.
-6. Set `TRUSTED_PROXY_CIDRS` to the exact reverse-proxy source IP/CIDR. Do not trust arbitrary forwarded headers.
+6. Set `TRUSTED_PROXY_CIDRS` to the exact reverse-proxy source IP/CIDR. Do not trust arbitrary forwarded headers. Set `AUDIT_LOG_RETENTION_DAYS` to the approved policy (30–3650 days) and optionally configure `SECURITY_ALERT_WEBHOOK_URL`.
 7. Configure email and Stripe variables only when those features are enabled. Follow [Billing setup](BILLING.md) for Stripe.
 
 The Compose file supplies internal service addresses for PostgreSQL, Redis, API, worker, and MinIO. Do not override them with host-loopback addresses in production.
@@ -54,3 +54,22 @@ The restore script requires an explicit `RESTORE` confirmation (or `ASSUME_YES=1
 - Restrict trusted proxy CIDRs to the actual proxy.
 - Rotate secrets through a planned deployment; changing the model encryption key requires re-encrypting stored model credentials first.
 - Test migrations, backups, Stripe webhooks, and account recovery in staging before production rollout.
+
+
+## Automated deployment from GitHub Actions
+
+The repository includes a manual `Deploy Production` workflow. It deploys the tested `main` branch to a Linux host over SSH; it does not run automatically on every push.
+
+Configure a GitHub Environment named `production` and add these environment secrets:
+
+- `PRODUCTION_HOST`: production server DNS name or IPv4 address.
+- `PRODUCTION_USER`: SSH account with permission to run Docker Compose.
+- `PRODUCTION_SSH_PRIVATE_KEY`: private key for that account.
+- `PRODUCTION_SSH_KNOWN_HOSTS`: verified host-key line(s), obtained through a trusted channel.
+- `PRODUCTION_APP_DIR`: absolute application directory, for example `/srv/novel-studio`.
+
+Before the first run, provision Docker Engine and the Docker Compose plugin on the host, create the application directory, and place a fully configured `.env` file there. The workflow deliberately excludes `.env` and `backups/` from release transfer so deployment cannot overwrite production secrets or existing backups. Configure a reverse proxy and HTTPS certificate separately; the application web port is bound to loopback by default.
+
+The remote deployment script validates Compose configuration, starts PostgreSQL/Redis/MinIO, creates a pre-deployment backup, builds production images, applies migrations, starts the application services, and waits for API, worker, web, and HTTP health checks. A failed deployment returns a non-zero workflow result and prints service logs. It does not automatically roll back database migrations; retain backups and use the documented restore procedure if recovery is required.
+
+The workflow has not been run against a production host until the above environment secrets and server are configured.
