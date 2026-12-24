@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: restore_test
+      POSTGRES_USER: restore_test
+      POSTGRES_PASSWORD: restore_test
+    volumes:
+      - restore_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restore_test -d restore_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: alpine:3.21
+    command: ["sh", "-c", "mkdir -p /data && printf 'initial\\n' > /data/marker && sleep infinity"]
+    volumes:
+      - restore_minio_data:/data
+
+volumes:
+  restore_postgres_data:
+  restore_minio_data:
