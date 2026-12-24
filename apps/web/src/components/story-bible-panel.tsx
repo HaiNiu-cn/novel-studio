@@ -18,6 +18,7 @@ type StoryEntity = {
   details: string;
 };
 type Tab = "outline" | "bible";
+type EntityFilter = "ALL" | EntityType;
 const typeLabels: Record<EntityType, string> = {
   CHARACTER: "人物", LOCATION: "地点", FACTION: "势力",
   ITEM: "物品", CONCEPT: "概念", EVENT: "事件",
@@ -34,6 +35,8 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   const [entityDescription, setEntityDescription] = useState("");
   const [entityDetails, setEntityDetails] = useState("");
   const [entityType, setEntityType] = useState<EntityType>("CHARACTER");
+  const [entityFilter, setEntityFilter] = useState<EntityFilter>("ALL");
+  const [entitySearch, setEntitySearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,6 +84,14 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     return result;
   }, [outline]);
 
+  const filteredEntities = useMemo(() => {
+    const query = entitySearch.trim().toLocaleLowerCase();
+    return entities.filter((entity) => {
+      if (entityFilter !== "ALL" && entity.type !== entityFilter) return false;
+      if (!query) return true;
+      return [entity.name, entity.description, entity.details].some((value) => value.toLocaleLowerCase().includes(query));
+    });
+  }, [entities, entityFilter, entitySearch]);
   async function createOutline(event: React.FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
@@ -187,7 +198,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     {loading ? <p className="quiet">正在加载故事资料…</p> : tab === "outline" ? <>
       <form className="story-create-form" onSubmit={createOutline}>
         <label>大纲标题<input id="story-outline-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required placeholder="例如：第一幕·意外来客" /></label>
-        <label>所属章节<select value={parentId ?? ""} onChange={(event) => setParentId(event.target.value || null)}><option value="">顶层大纲</option>{orderedOutline.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}</select></label>
+        <label>父级大纲<select value={parentId ?? ""} onChange={(event) => setParentId(event.target.value || null)}><option value="">顶层大纲</option>{orderedOutline.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}</select></label>
         <label className="story-summary-field">情节摘要<input value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={20000} placeholder="这一段要发生什么？" /></label>
         <button className="primary-button compact" disabled={busy || !title.trim()}>{busy ? "处理中…" : "添加大纲"}</button>
       </form>
@@ -212,12 +223,20 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         <label className="story-summary-field">详细设定<textarea value={entityDetails} onChange={(event) => setEntityDetails(event.target.value)} maxLength={50000} rows={3} placeholder="外貌、性格、背景、规则、关联事件等" /></label>
         <button className="primary-button compact" disabled={busy || !entityName.trim()}>{busy ? "处理中…" : "添加设定"}</button>
       </form>
+      <div className="story-entity-tools">
+        <input aria-label="搜索人物与设定" value={entitySearch} onChange={(event) => setEntitySearch(event.target.value)} placeholder="搜索名称、描述和详细设定…" />
+        <select aria-label="按设定类别筛选" value={entityFilter} onChange={(event) => setEntityFilter(event.target.value as EntityFilter)}>
+          <option value="ALL">全部类别</option>{Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <span className="quiet">{filteredEntities.length} / {entities.length} 条</span>
+      </div>
       <div className="story-entity-grid">
-        {entities.map((entity) => <article className="story-entity-card" key={entity.id}>
+        {filteredEntities.map((entity) => <article className="story-entity-card" key={entity.id}>
           <div className="story-entity-type">{typeLabels[entity.type]}</div>
           <div className="story-entity-title">{entity.name}</div>
           {entity.description && <p>{entity.description}</p>}
           {entity.details && <details><summary>查看详细设定</summary><p>{entity.details}</p></details>}
+          <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("编辑详细设定", entity.details); if (value !== null) void updateEntity(entity, { details: value }); }}>编辑详细设定</button>
           <div className="story-item-actions">
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改名称", entity.name); if (value?.trim()) void updateEntity(entity, { name: value.trim() }); }}>改名</button>
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改简要描述", entity.description); if (value !== null) void updateEntity(entity, { description: value }); }}>修改描述</button>
@@ -225,6 +244,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
           </div>
         </article>)}
         {!entities.length && <p className="quiet story-empty">还没有人物或世界观设定。添加条目后，这里会成为作品的资料库。</p>}
+        {entities.length > 0 && !filteredEntities.length && <p className="quiet story-empty">没有符合当前搜索和筛选条件的设定。</p>}
       </div>
     </>}
   </section>;
