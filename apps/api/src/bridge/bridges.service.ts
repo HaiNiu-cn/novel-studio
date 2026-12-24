@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -11,6 +11,8 @@ export class BridgesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(ownerId: string, name: string) {
+    const activeCount = await this.prisma.bridge.count({ where: { ownerId, revokedAt: null } });
+    if (activeCount >= 5) throw new BadRequestException("每个账户最多创建 5 个活动 Bridge");
     const token = randomBytes(32).toString("base64url");
     const bridge = await this.prisma.bridge.create({
       data: { ownerId, name: name.trim().slice(0, 80) || "我的本地 Bridge", tokenHash: tokenHash(token) },
