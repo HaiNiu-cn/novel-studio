@@ -6,8 +6,8 @@ type Context = { params: Promise<{ projectId: string; entityId: string }> };
 async function forward(request: NextRequest, context: Context, method: "PATCH" | "DELETE") {
   const token = getAccessToken(request);
   if (!token) return NextResponse.json({ message: "请先登录" }, { status: 401 });
-  const { projectId, nodeId } = await context.params;
-  const upstream = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/story-bible/${encodeURIComponent(nodeId)}`, {
+  const { projectId, entityId } = await context.params;
+  const upstream = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/story-bible/${encodeURIComponent(entityId)}`, {
     method,
     headers: authHeaders(token),
     body: method === "PATCH" ? JSON.stringify(await request.json()) : undefined,
