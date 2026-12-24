@@ -87,7 +87,7 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("POLISH")}>润色</button>
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("EXPAND")}>扩写</button>
       {busy && <span className="quiet">正在生成，请稍候…</span>}
-      {busy && task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
+      {task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
       {task && (task.status === "FAILED" || (task.status === "CANCELLED" && !task.startedAt)) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
     </div>
     {task && <p className="task-status" role="status">任务状态：{statusLabels[task.status] ?? task.status}</p>}
