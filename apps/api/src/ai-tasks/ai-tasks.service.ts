@@ -77,7 +77,7 @@ export class AiTasksService implements OnModuleDestroy {
         ]);
         storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents });
       }
-      const combinedContext = [storyContext, input.context ?? ""].filter(Boolean).join("\\n\\n").slice(0, 42_000);
+      const combinedContext = [storyContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 42_000);
       return tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
