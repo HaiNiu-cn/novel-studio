@@ -29,7 +29,8 @@
 - [x] Add a dashboard task center with live status refresh, prompt/context/result inspection, cancellation, and retry controls.
 - [x] Automatically inject bounded outline, story-bible, and timeline context into project-scoped AI writing tasks.
 - [x] Include current chapter title and a bounded previous-chapter excerpt in AI task context.
-- Add task progress events and automatic retry policy.
+- [x] Add persisted monotonic task progress and phase reporting from the worker, surfaced in the task center.
+- Add automatic retry policy.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - Add provider connectivity tests, cost accounting, and model usage telemetry.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.

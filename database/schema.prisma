@@ -147,6 +147,8 @@ model AITask {
   modelConfig ModelConfig? @relation(fields: [modelConfigId], references: [id], onDelete: SetNull)
   type        AITaskType
   status      AITaskStatus @default(PENDING)
+  progress    Int          @default(0)
+  phase       String       @default("排队中")
   input       Json
   output      Json?
   retryCount  Int          @default(0)
