@@ -101,6 +101,7 @@ test("AI task creation adds previous chapter content only from the same project"
       count: async () => 0,
       create: async (args) => { created = args.data; return { id: "task-1", type: args.data.type, status: "QUEUED", createdAt: new Date(), retryCount: 0 }; },
     },
+    aITaskOutbox: { create: async () => ({ id: "outbox-1" }) },
     outlineNode: { findMany: async () => [] },
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
