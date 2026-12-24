@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+type OutlineNode = {
+  id: string;
+  parentId: string | null;
+  title: string;
+  summary: string;
+  sortOrder: number;
+};
+type EntityType = "CHARACTER" | "LOCATION" | "FACTION" | "ITEM" | "CONCEPT" | "EVENT";
+type StoryEntity = {
+  id: string;
+  type: EntityType;
+  name: string;
+  description: string;
+  details: string;
+};
+type Tab = "outline" | "bible";
+const typeLabels: Record<EntityType, string> = {
+  CHARACTER: "人物", LOCATION: "地点", FACTION: "势力",
+  ITEM: "物品", CONCEPT: "概念", EVENT: "事件",
+};
+
+export function StoryBiblePanel({ projectId }: { projectId: string }) {
+  const [tab, setTab] = useState<Tab>("outline");
+  const [outline, setOutline] = useState<OutlineNode[]>([]);
+  const [entities, setEntities] = useState<StoryEntity[]>([]);
+  const [title, setTitle] = useState("");
+  const [summary, setSummary] = useState("");
+  const [parentId, setParentId] = useState<string | null>(null);
+  const [entityName, setEntityName] = useState("");
+  const [entityDescription, setEntityDescription] = useState("");
+  const [entityDetails, setEntityDetails] = useState("");
+  const [entityType, setEntityType] = useState<EntityType>("CHARACTER");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load() {
+    const [outlineResponse, entityResponse] = await Promise.all([
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/outline`, { cache: "no-store" }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible`, { cache: "no-store" }),
+    ]);
+    if (outlineResponse.status === 401 || entityResponse.status === 401) throw new Error("登录状态已失效，请重新登录。");
+    const [outlineData, entityData] = await Promise.all([outlineResponse.json(), entityResponse.json()]);
+    if (!outlineResponse.ok || !entityResponse.ok) throw new Error(outlineData.message || entityData.message || "故事资料加载失败");
+    setOutline(outlineData);
+    setEntities(entityData);
+  }
+
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : "故事资料加载失败")).finally(() => setLoading(false));
+  }, [projectId]);
+
+  const orderedOutline = useMemo(() => {
+    const depth = (node: OutlineNode) => {
+      let value = 0;
+      let parent = node.parentId;
+      const seen = new Set([node.id]);
+      while (parent && value < 20 && !seen.has(parent)) {
+        seen.add(parent);
+        const found = outline.find((item) => item.id === parent);
+        if (!found) break;
+        value += 1;
+        parent = found.parentId;
+      }
+      return value;
+    };
+    return [...outline].sort((a, b) => a.sortOrder - b.sortOrder).map((node) => ({ ...node, depth: depth(node) }));
+  }, [outline]);
+
+  async function createOutline(event: React.FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim(), summary: summary.trim(), parentId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "添加大纲失败");
+      setOutline((current) => [...current, data]);
+      setTitle(""); setSummary(""); setParentId(null);
+    } catch (err) { setError(err instanceof Error ? err.message : "添加大纲失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function updateNode(node: OutlineNode, patch: Partial<Pick<OutlineNode, "title" | "summary">>) {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "更新大纲失败");
+      setOutline((current) => current.map((item) => item.id === node.id ? data : item));
+    } catch (err) { setError(err instanceof Error ? err.message : "更新大纲失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteNode(node: OutlineNode) {
+    if (!window.confirm(`删除「${node.title}」？其子节点会保留并提升为根节点。`)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}`, { method: "DELETE" });
+      if (!response.ok) { const data = await response.json(); throw new Error(data.message || "删除大纲失败"); }
+      setOutline((current) => current.filter((item) => item.id !== node.id).map((item) => item.parentId === node.id ? { ...item, parentId: null } : item));
+    } catch (err) { setError(err instanceof Error ? err.message : "删除大纲失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function createEntity(event: React.FormEvent) {
+    event.preventDefault();
+    if (!entityName.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: entityType, name: entityName.trim(), description: entityDescription.trim(), details: entityDetails.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "添加设定失败");
+      setEntities((current) => [...current, data]);
+      setEntityName(""); setEntityDescription(""); setEntityDetails("");
+    } catch (err) { setError(err instanceof Error ? err.message : "添加设定失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function updateEntity(entity: StoryEntity, patch: Partial<Pick<StoryEntity, "name" | "description" | "details">>) {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible/${encodeURIComponent(entity.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "更新设定失败");
+      setEntities((current) => current.map((item) => item.id === entity.id ? data : item));
+    } catch (err) { setError(err instanceof Error ? err.message : "更新设定失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteEntity(entity: StoryEntity) {
+    if (!window.confirm(`删除设定「${entity.name}」？`)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible/${encodeURIComponent(entity.id)}`, { method: "DELETE" });
+      if (!response.ok) { const data = await response.json(); throw new Error(data.message || "删除设定失败"); }
+      setEntities((current) => current.filter((item) => item.id !== entity.id));
+    } catch (err) { setError(err instanceof Error ? err.message : "删除设定失败"); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="story-bible-panel">
+    <div className="story-panel-head">
+      <div><div className="eyebrow">Story planning</div><h2>故事资料库</h2><p>把情节结构、人物关系和世界设定集中管理，写作时随时查阅。</p></div>
+      <div className="story-tabs" role="tablist" aria-label="故事资料类型">
+        <button role="tab" aria-selected={tab === "outline"} className={tab === "outline" ? "selected" : ""} onClick={() => setTab("outline")}>故事大纲</button>
+        <button role="tab" aria-selected={tab === "bible"} className={tab === "bible" ? "selected" : ""} onClick={() => setTab("bible")}>人物与设定</button>
+      </div>
+    </div>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {loading ? <p className="quiet">正在加载故事资料…</p> : tab === "outline" ? <>
+      <form className="story-create-form" onSubmit={createOutline}>
+        <label>大纲标题<input id="story-outline-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required placeholder="例如：第一幕·意外来客" /></label>
+        <label>所属章节<select value={parentId ?? ""} onChange={(event) => setParentId(event.target.value || null)}><option value="">顶层大纲</option>{orderedOutline.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}</select></label>
+        <label className="story-summary-field">情节摘要<input value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={20000} placeholder="这一段要发生什么？" /></label>
+        <button className="primary-button compact" disabled={busy || !title.trim()}>{busy ? "处理中…" : "添加大纲"}</button>
+      </form>
+      <div className="story-outline-list">
+        {orderedOutline.map((node) => <article className="story-outline-item" key={node.id} style={{ marginLeft: `${Math.min(node.depth, 5) * 18}px` }}>
+          <div className="story-item-main"><strong>{node.title}</strong>{node.summary && <p>{node.summary}</p>}</div>
+          <div className="story-item-actions">
+            <button className="text-button" disabled={busy} onClick={() => { setParentId(node.id); setTitle(""); setSummary(""); window.setTimeout(() => document.getElementById("story-outline-title")?.focus(), 0); }}>添加子节点</button>
+            <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改大纲标题", node.title); if (value?.trim()) void updateNode(node, { title: value.trim() }); }}>改名</button>
+            <button className="text-button danger-text" disabled={busy} onClick={() => deleteNode(node)}>删除</button>
+          </div>
+        </article>)}
+        {!orderedOutline.length && <p className="quiet story-empty">还没有大纲节点。先创建一个故事阶段或章节概要。</p>}
+      </div>
+    </> : <>
+      <form className="story-create-form entity-create-form" onSubmit={createEntity}>
+        <label>类别<select value={entityType} onChange={(event) => setEntityType(event.target.value as EntityType)}>{Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>名称<input value={entityName} onChange={(event) => setEntityName(event.target.value)} maxLength={180} required placeholder="例如：林澈" /></label>
+        <label>简要描述<input value={entityDescription} onChange={(event) => setEntityDescription(event.target.value)} maxLength={20000} placeholder="身份、作用或核心特征" /></label>
+        <label className="story-summary-field">详细设定<textarea value={entityDetails} onChange={(event) => setEntityDetails(event.target.value)} maxLength={50000} rows={3} placeholder="外貌、性格、背景、规则、关联事件等" /></label>
+        <button className="primary-button compact" disabled={busy || !entityName.trim()}>{busy ? "处理中…" : "添加设定"}</button>
+      </form>
+      <div className="story-entity-grid">
+        {entities.map((entity) => <article className="story-entity-card" key={entity.id}>
+          <div className="story-entity-type">{typeLabels[entity.type]}</div>
+          <div className="story-entity-title">{entity.name}</div>
+          {entity.description && <p>{entity.description}</p>}
+          {entity.details && <details><summary>查看详细设定</summary><p>{entity.details}</p></details>}
+          <div className="story-item-actions">
+            <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改名称", entity.name); if (value?.trim()) void updateEntity(entity, { name: value.trim() }); }}>改名</button>
+            <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改简要描述", entity.description); if (value !== null) void updateEntity(entity, { description: value }); }}>修改描述</button>
+            <button className="text-button danger-text" disabled={busy} onClick={() => deleteEntity(entity)}>删除</button>
+          </div>
+        </article>)}
+        {!entities.length && <p className="quiet story-empty">还没有人物或世界观设定。添加条目后，这里会成为作品的资料库。</p>}
+      </div>
+    </>}
+  </section>;
+}

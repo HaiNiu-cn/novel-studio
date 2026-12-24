@@ -89,12 +89,20 @@ export class ProjectsService {
             orderBy: { sortOrder: "asc" },
             select: { title: true, content: true, sortOrder: true, wordCount: true, status: true },
           },
+          outlineNodes: {
+            orderBy: { sortOrder: "asc" },
+            select: { id: true, parentId: true, title: true, summary: true, sortOrder: true },
+          },
+          storyEntities: {
+            orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+            select: { type: true, name: true, description: true, details: true, sortOrder: true },
+          },
         },
       });
       if (!source) throw new NotFoundException("作品不存在");
 
       const copyTitle = `${Array.from(source.title).slice(0, 114).join("")}（副本）`;
-      return tx.project.create({
+      const duplicated = await tx.project.create({
         data: {
           ownerId,
           title: copyTitle,
@@ -113,6 +121,46 @@ export class ProjectsService {
         },
         select: projectSummary,
       });
+
+      if (source.storyEntities.length) {
+        await tx.storyEntity.createMany({
+          data: source.storyEntities.map((entity) => ({
+            projectId: duplicated.id,
+            type: entity.type,
+            name: entity.name,
+            description: entity.description,
+            details: entity.details,
+            sortOrder: entity.sortOrder,
+          })),
+        });
+      }
+
+      const createOutlineBranch = async (
+        node: (typeof source.outlineNodes)[number],
+        parentId: string | null,
+      ): Promise<void> => {
+        const created = await tx.outlineNode.create({
+          data: {
+            projectId: duplicated.id,
+            parentId,
+            title: node.title,
+            summary: node.summary,
+            sortOrder: node.sortOrder,
+          },
+          select: { id: true },
+        });
+        const children = source.outlineNodes
+          .filter((candidate) => candidate.parentId === node.id)
+          .sort((left, right) => left.sortOrder - right.sortOrder);
+        for (const child of children) await createOutlineBranch(child, created.id);
+      };
+
+      const roots = source.outlineNodes
+        .filter((node) => node.parentId === null)
+        .sort((left, right) => left.sortOrder - right.sortOrder);
+      for (const root of roots) await createOutlineBranch(root, null);
+
+      return duplicated;
     });
   }
 

@@ -12,7 +12,7 @@ A commercial AI novel-writing workspace with a stateful agent engine, cloud mode
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md).
+See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md), and [docs/story-planning.md](docs/story-planning.md).
 
 ## Local development
 
@@ -33,13 +33,13 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 
 - Email/password registration and login with 15-minute JWT access tokens.
 - Redis-backed registration and login rate limits.
-- User-scoped project and chapter APIs, Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
+- User-scoped project, chapter, outline, and story-bible APIs; Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
 - Encrypted model configuration using AES-256-GCM.
 - Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
 - Python worker for OpenAI-compatible non-streaming chat completions.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 
-Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, persistent novel memory, outline/entity management, Local Bridge, import/export, and production deployment automation remains follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, persistent novel memory, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
 
 ## AI model setup
 

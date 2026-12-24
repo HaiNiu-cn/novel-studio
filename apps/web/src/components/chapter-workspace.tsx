@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { AiWritingTools } from "./ai-writing-tools";
+import { StoryBiblePanel } from "./story-bible-panel";
 
 type Chapter = {
   id: string;
@@ -341,6 +342,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
           <strong>开始写作</strong><p>创建第一章，或从左侧选择已有章节。</p>
           <button className="small-button" onClick={createChapter} disabled={busy}>新建章节</button>
         </div>}
+        <StoryBiblePanel projectId={projectId} />
       </main>
     </div>
   </div>;

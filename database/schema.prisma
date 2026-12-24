@@ -13,6 +13,15 @@ enum ProjectStatus {
   DELETED
 }
 
+enum StoryEntityType {
+  CHARACTER
+  LOCATION
+  FACTION
+  ITEM
+  CONCEPT
+  EVENT
+}
+
 enum ChapterStatus {
   DRAFT
   IN_PROGRESS
@@ -63,6 +72,8 @@ model Project {
   updatedAt   DateTime      @updatedAt
   chapters    Chapter[]
   aiTasks     AITask[]
+  outlineNodes OutlineNode[]
+  storyEntities StoryEntity[]
   @@index([ownerId, updatedAt])
   @@index([ownerId, status, updatedAt])
 }
@@ -131,4 +142,34 @@ model AITask {
   updatedAt   DateTime     @updatedAt
   @@index([ownerId, createdAt])
   @@index([status, createdAt])
+}
+
+model OutlineNode {
+  id        String        @id @default(cuid())
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    OutlineNode?  @relation("OutlineTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  OutlineNode[] @relation("OutlineTree")
+  title     String
+  summary   String        @default("") @db.Text
+  sortOrder Int           @default(0)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  @@index([projectId, sortOrder])
+  @@index([parentId, sortOrder])
+}
+
+model StoryEntity {
+  id          String          @id @default(cuid())
+  projectId   String
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type        StoryEntityType
+  name        String
+  description String          @default("") @db.Text
+  details     String          @default("") @db.Text
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  @@index([projectId, type, sortOrder])
 }

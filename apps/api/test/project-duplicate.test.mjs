@@ -6,12 +6,22 @@ const require = createRequire(import.meta.url);
 const { ProjectsService } = require("../dist/projects/projects.service.js");
 
 function makeService({ rows = [{ id: "source-1" }], source } = {}) {
-  const calls = { lock: false, find: null, create: null };
+  const calls = { lock: false, find: null, create: null, storyEntities: [], outlineNodes: [] };
   const tx = {
     $queryRaw: async () => { calls.lock = true; return rows; },
     project: {
       findFirst: async (args) => { calls.find = args; return source; },
       create: async (args) => { calls.create = args; return { id: "copy-1", ...args.data, _count: { chapters: args.data.chapters.create.length } }; },
+    },
+    storyEntity: {
+      createMany: async ({ data }) => { calls.storyEntities.push(...data); return { count: data.length }; },
+    },
+    outlineNode: {
+      create: async ({ data }) => {
+        const id = "copy-node-" + (calls.outlineNodes.length + 1);
+        calls.outlineNodes.push({ id, ...data });
+        return { id };
+      },
     },
   };
   const prisma = { $transaction: (callback) => callback(tx) };
@@ -27,6 +37,13 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
       { title: "第一章", content: "<p>开场</p>", sortOrder: 1, wordCount: 2, status: "COMPLETED" },
       { title: "第二章", content: "继续", sortOrder: 2, wordCount: 2, status: "DRAFT" },
     ],
+    outlineNodes: [
+      { id: "outline-1", parentId: null, title: "第一幕", summary: "开端", sortOrder: 0 },
+      { id: "outline-2", parentId: "outline-1", title: "相遇", summary: "主角登场", sortOrder: 0 },
+    ],
+    storyEntities: [
+      { type: "CHARACTER", name: "林澈", description: "主角", details: "北境来客", sortOrder: 0 },
+    ],
   };
   const { service, calls } = makeService({ source });
   const result = await service.duplicate("owner-1", "source-1");
@@ -36,6 +53,11 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
   assert.equal(calls.create.data.title, "星海（副本）");
   assert.equal(calls.create.data.status, "ACTIVE");
   assert.deepEqual(calls.create.data.chapters.create, source.chapters);
+  assert.deepEqual(calls.storyEntities, [{ projectId: "copy-1", ...source.storyEntities[0] }]);
+  assert.deepEqual(calls.outlineNodes.map(({ id, ...node }) => node), [
+    { projectId: "copy-1", parentId: null, title: "第一幕", summary: "开端", sortOrder: 0 },
+    { projectId: "copy-1", parentId: "copy-node-1", title: "相遇", summary: "主角登场", sortOrder: 0 },
+  ]);
   assert.equal(result.id, "copy-1");
 });
 
@@ -53,7 +75,7 @@ test("rejects a source that disappears after the ownership lock query", async ()
 });
 
 test("truncates duplicate titles by Unicode code point without splitting surrogate pairs", async () => {
-  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [] };
+  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [], outlineNodes: [], storyEntities: [] };
   const { service, calls } = makeService({ source });
   await service.duplicate("owner-1", "source-1");
   const title = calls.create.data.title;
