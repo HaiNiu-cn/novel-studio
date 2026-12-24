@@ -51,5 +51,5 @@ Use loopback addresses only (`127.0.0.1` or `::1`). LAN, public, hostname-based,
 - The bridge polls for tasks belonging only to the account that created its token.
 - Refreshing or revoking a bridge token immediately blocks future claims and completions.
 - Local model traffic and API keys remain on the local computer; only prompts, context, and generated results pass through the authenticated Novel Studio API.
-- A claimed task is made available again if its bridge stops responding for five minutes.
+- A claimed task is made available again if its bridge stops responding for fifteen minutes.
 - Do not share bridge tokens. Do not expose Ollama or vLLM ports to the public internet.
