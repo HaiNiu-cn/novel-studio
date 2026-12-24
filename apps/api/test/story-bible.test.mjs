@@ -25,7 +25,7 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
     },
     chapter: { findFirst: async ({ where }) => where.id === "chapter-1" && where.projectId === "project-1" ? { id: "chapter-1" } : null },
     characterState: {
-      findFirst: async () => null,
+      findFirst: async ({ where }) => where.id === "state-1" ? { id: "state-1" } : null,
       create: async ({ data }) => { calls.stateCreates.push(data); return { id: "state-new", ...data }; },
       update: async ({ where, data }) => { calls.stateUpdates.push({ where, data }); return { id: where.id, ...data }; },
       findUniqueOrThrow: async ({ where }) => ({ id: where.id }),
