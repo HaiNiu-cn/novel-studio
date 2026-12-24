@@ -8,8 +8,8 @@ The current Prisma schema in `database/schema.prisma` implements the following e
 - **Project**: owner, title, description, genre, ACTIVE/ARCHIVED/DELETED status, and timestamps.
 - **Chapter**: project, title, body content, sort order, DRAFT/IN_PROGRESS/COMPLETED status, current version, word count, and timestamps.
 - **ChapterVersion**: immutable prior title/content snapshot, version number, word count, and creation time.
-- **ModelConfig**: owner, provider name, base URL, model identifier, encrypted API key, default flag, and timestamps.
-- **AITask**: owner, optional project/model configuration, task type/status, JSON input/output, error, lifecycle timestamps.
+- **ModelConfig**: owner, provider name, base URL, model identifier, encrypted API key, optional input/output price per million tokens in USD, default flag, and timestamps.
+- **AITask**: owner, optional project/model configuration, task type/status, JSON input/output, usage telemetry, immutable input/output price snapshots, estimated USD cost, error, and lifecycle timestamps.
 
 User owns projects and model configurations. A project contains chapters and AI tasks. A chapter contains immutable prior-version snapshots. AI tasks belong to a user and may reference a project and model configuration; deleting a model configuration or project sets the optional task relation to null.
 
@@ -29,7 +29,7 @@ The following are part of the target product model but are not yet represented i
 
 These planned entities should be introduced only with corresponding ownership rules, migrations, API contracts, and tests.
 
-## Relationships
+## Cost accounting\n\nModel prices are optional user-entered USD rates per one million input/output tokens. A task snapshots both rates when it is created, so later model price edits do not rewrite historical estimates. A completed task receives an estimated cost only when both snapshot rates and both token counts are available. These are estimates based on provider-reported token usage; cached tokens, image/audio billing, discounts, taxes, and provider-specific rounding may not be represented.\n\n## Relationships
 
 A user owns projects and model configurations. A project contains chapters and AI tasks. A chapter has many immutable prior versions. An AI task belongs to a user and may reference a project and model configuration. Local bridge devices, workspaces, story entities, memories, foreshadows, and export jobs are future modules.
 
