@@ -143,6 +143,7 @@ jobs:
       - name: Run browser E2E tests
         run: npm --prefix tests/e2e test
       - name: Run API unit and HTTP integration tests
+        timeout-minutes: 3
         run: pnpm --filter @novel-studio/api test
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/novel_studio
