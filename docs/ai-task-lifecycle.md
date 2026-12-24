@@ -52,3 +52,7 @@ When a provider returns OpenAI-compatible usage fields, the worker journals the 
 The writing workspace offers a **检查章节一致性** action for the selected chapter. The task compares the current chapter text with project outline/story-bible/timeline/memory references and bounded excerpts (up to 420 characters each) from up to 40 other chapters. It asks the model to distinguish confirmed contradictions from possible risks, cite the chapter evidence it used, and suggest questions or minimal fixes. It does not edit or overwrite manuscript content; the author decides whether to apply any suggestion.
 
 The review is context-limited and model-generated, not a formal proof. A missing contradiction is not a guarantee that the manuscript is consistent. Long chapters and projects may be only partially represented in the review context.
+
+## Cumulative usage summary
+
+The authenticated `GET /api/ai-tasks/usage` endpoint aggregates task count, prompt/completion/total tokens, and estimated USD costs for the current owner only. Costs are summed from tasks that have a completed estimate; unpriced tasks remain in token totals but do not contribute a fabricated cost. The dashboard refreshes the summary while tasks are active and after task actions.

@@ -25,6 +25,10 @@ export class AiTasksController {
   list(@Req() req: AuthenticatedRequest) { return this.tasks.list(req.user.sub); }
 
   @UseGuards(AuthGuard)
+  @Get("ai-tasks/usage")
+  usageSummary(@Req() req: AuthenticatedRequest) { return this.tasks.usageSummary(req.user.sub); }
+
+  @UseGuards(AuthGuard)
   @Get("ai-tasks/:id")
   get(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.tasks.get(req.user.sub, id); }
 
