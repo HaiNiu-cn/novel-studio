@@ -60,6 +60,10 @@ export class ProjectsService {
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
           select: { storyDate: true, title: true, summary: true, sortOrder: true },
         },
+        storyMemories: {
+          orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+          select: { type: true, status: true, title: true, content: true, sortOrder: true, chapterId: true },
+        },
       },
     });
     if (!project) throw new NotFoundException("作品不存在");
@@ -99,7 +103,7 @@ export class ProjectsService {
           genre: true,
           chapters: {
             orderBy: { sortOrder: "asc" },
-            select: { title: true, content: true, sortOrder: true, wordCount: true, status: true },
+            select: { id: true, title: true, content: true, sortOrder: true, wordCount: true, status: true },
           },
           outlineNodes: {
             orderBy: { sortOrder: "asc" },
@@ -112,6 +116,10 @@ export class ProjectsService {
           timelineEvents: {
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
             select: { storyDate: true, title: true, summary: true, sortOrder: true },
+          },
+          storyMemories: {
+            orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+            select: { type: true, status: true, title: true, content: true, sortOrder: true, chapterId: true },
           },
         },
       });
@@ -135,7 +143,7 @@ export class ProjectsService {
             })),
           },
         },
-        select: projectSummary,
+        select: { ...projectSummary, chapters: { select: { id: true, sortOrder: true } } },
       });
 
       for (const entity of source.storyEntities) {
@@ -152,6 +160,21 @@ export class ProjectsService {
         });
       }
 
+      if (source.storyMemories.length) {
+        const sourceChapterOrder = new Map(source.chapters.map((chapter) => [chapter.id, chapter.sortOrder]));
+        const duplicatedChapterIds = new Map(duplicated.chapters.map((chapter) => [chapter.sortOrder, chapter.id]));
+        await tx.storyMemory.createMany({
+          data: source.storyMemories.map((memory) => ({
+            projectId: duplicated.id,
+            type: memory.type,
+            status: memory.status,
+            title: memory.title,
+            content: memory.content,
+            sortOrder: memory.sortOrder,
+            chapterId: memory.chapterId ? duplicatedChapterIds.get(sourceChapterOrder.get(memory.chapterId) ?? -1) ?? null : null,
+          })),
+        });
+      }
       const createOutlineBranch = async (
         node: (typeof source.outlineNodes)[number],
         parentId: string | null,
