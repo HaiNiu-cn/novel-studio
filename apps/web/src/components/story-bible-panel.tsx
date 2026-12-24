@@ -30,7 +30,8 @@ const typeLabels: Record<EntityType, string> = {
 export function StoryBiblePanel({ projectId }: { projectId: string }) {
   const [tab, setTab] = useState<Tab>("outline");
   const [outline, setOutline] = useState<OutlineNode[]>([]);
-  const [entities, setEntities] = useState<StoryEntity[]>([]);\n  const [chapters, setChapters] = useState<ChapterOption[]>([]);
+  const [entities, setEntities] = useState<StoryEntity[]>([]);
+  const [chapters, setChapters] = useState<ChapterOption[]>([]);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [parentId, setParentId] = useState<string | null>(null);
@@ -47,13 +48,15 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   async function load() {
     const [outlineResponse, entityResponse, chapterResponse] = await Promise.all([
       fetch(`/api/projects/${encodeURIComponent(projectId)}/outline`, { cache: "no-store" }),
-      fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible`, { cache: "no-store" }),\n      fetch(`/api/projects/${encodeURIComponent(projectId)}/chapters`, { cache: "no-store" }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible`, { cache: "no-store" }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/chapters`, { cache: "no-store" }),
     ]);
     if (outlineResponse.status === 401 || entityResponse.status === 401 || chapterResponse.status === 401) throw new Error("登录状态已失效，请重新登录。");
     const [outlineData, entityData, chapterData] = await Promise.all([outlineResponse.json(), entityResponse.json(), chapterResponse.json()]);
     if (!outlineResponse.ok || !entityResponse.ok || !chapterResponse.ok) throw new Error(outlineData.message || entityData.message || chapterData.message || "故事资料加载失败");
     setOutline(outlineData);
-    setEntities(entityData);\n    setChapters(chapterData);
+    setEntities(entityData);
+    setChapters(chapterData);
   }
 
   useEffect(() => {
