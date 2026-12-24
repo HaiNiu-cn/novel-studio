@@ -17,6 +17,11 @@ export class BridgeTasksController {
     return this.tasks.claimLocalTask(request.bridge.ownerId);
   }
 
+  @Post("tasks/:taskId/heartbeat")
+  heartbeat(@Req() request: BridgeRequest, @Param("taskId") taskId: string) {
+    return this.tasks.heartbeatLocalTask(request.bridge.ownerId, taskId);
+  }
+
   @Post("tasks/:taskId/complete")
   complete(@Req() request: BridgeRequest, @Param("taskId") taskId: string, @Body() body: CompleteBridgeTaskDto) {
     return this.tasks.completeLocalTask(request.bridge.ownerId, taskId, body.output, body.error);
