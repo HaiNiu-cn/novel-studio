@@ -58,7 +58,7 @@ export function htmlToMarkdown(input: string): string {
 }
 
 export type ExportableOutlineNode = { id: string; parentId: string | null; title: string; summary: string; sortOrder: number };
-export type ExportableStoryEntity = { type: string; name: string; description: string; details: string; sortOrder: number };
+export type ExportableStoryEntity = { type: string; name: string; description: string; details: string; sortOrder: number; states?: Array<{ label: string; description: string; sortOrder: number }> };
 export type ExportableTimelineEvent = { storyDate: string; title: string; summary: string; sortOrder: number };
 
 function escapeMarkdownText(value: string): string {
@@ -122,6 +122,9 @@ export function renderProjectMarkdown(project: ExportableProject): string {
         lines.push("- **" + escapeMarkdownText(entity.name) + "**" + (entity.description.trim() ? " — " + escapeMarkdownText(entity.description) : ""));
         if (entity.details.trim()) {
           lines.push(...entity.details.split(/\r?\n/).map((line) => "  > " + escapeMarkdownText(line)));
+        }
+        for (const state of [...(entity.states ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)) {
+          lines.push("  - **状态：" + escapeMarkdownText(state.label) + "**" + (state.description.trim() ? " — " + escapeMarkdownText(state.description) : ""));
         }
       }
       lines.push("");
