@@ -48,6 +48,14 @@ export class ProjectsService {
           orderBy: { sortOrder: "asc" },
           select: { title: true, content: true, wordCount: true, sortOrder: true },
         },
+        outlineNodes: {
+          orderBy: { sortOrder: "asc" },
+          select: { id: true, parentId: true, title: true, summary: true, sortOrder: true },
+        },
+        storyEntities: {
+          orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+          select: { type: true, name: true, description: true, details: true, sortOrder: true },
+        },
       },
     });
     if (!project) throw new NotFoundException("作品不存在");
