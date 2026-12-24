@@ -128,18 +128,20 @@ class LocalBridge:
                     continue
                 try:
                     output = await self._generate(task)
-                    await self.client.post(
+                    completed = await self.client.post(
                         f"/api/internal/local-bridge/tasks/{task_id}/complete",
                         json={"output": output},
-                    ).raise_for_status()
+                    )
+                    completed.raise_for_status()
                     print(f"Completed local task {task_id}")
                 except Exception as exc:
                     message = str(exc)[:800] or exc.__class__.__name__
                     try:
-                        await self.client.post(
+                        failed = await self.client.post(
                             f"/api/internal/local-bridge/tasks/{task_id}/complete",
                             json={"error": message},
-                        ).raise_for_status()
+                        )
+                        failed.raise_for_status()
                     except Exception:
                         print(f"Could not report failed task {task_id}; it will be reclaimed after its lease expires.")
                     print(f"Local task {task_id} failed: {message}")
