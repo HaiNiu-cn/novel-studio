@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import type { Prisma } from "@prisma/client";
 import { CreateOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
 
@@ -7,7 +8,7 @@ import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.d
 export class StoryBibleService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async lockProject(tx: any, ownerId: string, projectId: string) {
+  private async lockProject(tx: Prisma.TransactionClient, ownerId: string, projectId: string) {
     const rows = await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${projectId} AND "ownerId" = ${ownerId} AND "status" <> 'DELETED' FOR UPDATE`;
     if (!rows.length) throw new NotFoundException("作品不存在");
   }
