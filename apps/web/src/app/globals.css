@@ -133,6 +133,7 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .model-default { border-radius: 20px; padding: 5px 9px; background: #edf2e9; color: #526b4b; font-size: 10px; white-space: nowrap; }
 .model-price-editor { display: grid; gap: 8px; margin-top: 12px; max-width: 320px; }
 .model-price-editor label { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
+.model-price-editor input { width: 100%; border: 1px solid #ded8ce; border-radius: 8px; padding: 8px 10px; }
 .model-row > div:last-child { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .form-success { color: #456b45; background: #edf5eb; border-radius: 7px; padding: 10px 12px; font-size: 12px; }
