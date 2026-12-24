@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
+import type { Request, Response } from "express";
 import { AppModule } from "./app.module";
 import { validateProductionEnvironment } from "./config/validate-environment";
 
@@ -11,8 +12,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   app.useBodyParser("json", {
     limit: "10mb",
-    verify: (request, _response, buffer) => {
-      (request as typeof request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+    verify: (request: Request, _response: Response, buffer: Buffer) => {
+      (request as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
     },
   });
   app.setGlobalPrefix("api");
