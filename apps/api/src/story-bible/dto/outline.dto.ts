@@ -41,3 +41,8 @@ export class UpdateOutlineNodeDto {
   @Min(0)
   sortOrder?: number;
 }
+
+export class ReorderOutlineNodeDto {
+  @IsString()
+  direction!: "UP" | "DOWN";
+}
