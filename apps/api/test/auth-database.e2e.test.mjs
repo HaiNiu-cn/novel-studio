@@ -8,17 +8,22 @@ process.env.JWT_ACCESS_SECRET ||= randomBytes(48).toString("base64url");
 const require = createRequire(import.meta.url);
 const { Test } = require("@nestjs/testing");
 const { ValidationPipe } = require("@nestjs/common");
-const { AuthModule } = require("../dist/auth/auth.module.js");
+const { JwtModule } = require("@nestjs/jwt");
+const { AuthController } = require("../dist/auth/auth.controller.js");
+const { AuthService } = require("../dist/auth/auth.service.js");
+const { AuthGuard } = require("../dist/auth/auth.guard.js");
 const { AuthRateLimitGuard } = require("../dist/auth/auth-rate-limit.guard.js");
+const { PrismaModule } = require("../dist/prisma/prisma.module.js");
 const { PrismaService } = require("../dist/prisma/prisma.service.js");
 
 test("real HTTP auth flow persists accounts and rotates/revokes database sessions", { timeout: 45_000, skip: !process.env.DATABASE_URL }, async () => {
   const email = `e2e-${randomBytes(12).toString("hex")}@example.test`;
   const password = "e2e-long-password-123";
-  const moduleRef = await Test.createTestingModule({ imports: [AuthModule] })
-    .overrideGuard(AuthRateLimitGuard)
-    .useValue({ canActivate: () => true })
-    .compile();
+  const moduleRef = await Test.createTestingModule({
+    imports: [PrismaModule, JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET, signOptions: { expiresIn: "15m" } })],
+    controllers: [AuthController],
+    providers: [AuthService, AuthGuard, { provide: AuthRateLimitGuard, useValue: { canActivate: () => true } }],
+  }).compile();
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix("api");
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
