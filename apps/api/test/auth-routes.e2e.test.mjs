@@ -3,12 +3,14 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 
 const require = createRequire(import.meta.url);
+console.log("[auth-routes-e2e] loading test dependencies");
 const { Test } = require("@nestjs/testing");
 const { ValidationPipe } = require("@nestjs/common");
 const { AuthController } = require("../dist/auth/auth.controller.js");
 const { AuthService } = require("../dist/auth/auth.service.js");
 const { AuthGuard } = require("../dist/auth/auth.guard.js");
 const { AuthRateLimitGuard } = require("../dist/auth/auth-rate-limit.guard.js");
+console.log("[auth-routes-e2e] test dependencies loaded");
 
 test("HTTP auth routes validate payloads and pass request metadata through guards", { timeout: 30_000 }, async () => {
   const calls = [];
