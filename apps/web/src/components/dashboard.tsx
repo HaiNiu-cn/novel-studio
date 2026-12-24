@@ -162,6 +162,7 @@ export function Dashboard() {
         <div>
           <div className="nav-label">管理</div>
           <Link className="nav-item" href="/settings/models">⌘ <span>模型与连接</span></Link>
+          <Link className="nav-item" href="/settings/audit">◷ <span>操作审计</span></Link>
           <Link className="nav-item" href="/settings/sessions">♙ <span>登录设备</span></Link>
         </div>
         <div className="sidebar-bottom">专注故事本身。<br />让灵感有处安放。<br /><button className="text-button" onClick={logout}>退出登录</button></div>
