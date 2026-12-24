@@ -58,7 +58,7 @@ else
   echo "OK: web HTTP"
 fi
 
-if ! "${compose[@]}" exec -T api node -e "fetch('http://127.0.0.1:$API_PORT/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+if ! timeout 10s "${compose[@]}" exec -T api node -e "fetch('http://127.0.0.1:$API_PORT/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
   fail "api-readiness"
 else
   echo "OK: API readiness"
@@ -74,11 +74,11 @@ if ! find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-minio-*.tar.gz' 
 fi
 
 latest_db="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-db-*.sql.gz' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-if [[ -n "$latest_db" ]] && ! gzip -t "$latest_db"; then
+if [[ -n "$latest_db" ]] && ! timeout 180s gzip -t "$latest_db"; then
   fail "database-backup-corrupt"
 fi
 latest_minio="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'novel-studio-minio-*.tar.gz' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-if [[ -n "$latest_minio" ]] && ! tar -tzf "$latest_minio" >/dev/null; then
+if [[ -n "$latest_minio" ]] && ! timeout 180s tar -tzf "$latest_minio" >/dev/null; then
   fail "object-store-backup-corrupt"
 fi
 
