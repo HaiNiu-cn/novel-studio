@@ -173,3 +173,15 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
   .editor-meta { align-items: flex-start; flex-direction: column; }
   .version-row { align-items: flex-start; }
 }
+
+/* Project archive and status filters */
+.project-card-container { min-width: 0; }
+.project-actions { display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: center; padding: 0 4px 5px; }
+.project-actions .text-button { margin-top: 9px; }
+.project-actions .text-button:disabled { opacity: .5; cursor: wait; }
+.project-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 17px; }
+.filter-button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: #716b62; padding: 7px 11px; cursor: pointer; font-size: 11px; }
+.filter-button span { color: #a29a8e; font-variant-numeric: tabular-nums; }
+.filter-button.selected { background: #292722; border-color: #292722; color: #fff; }
+.filter-button.selected span { color: #ddd5c9; }
+.archive-label { align-self: flex-start; margin-top: 9px; border-radius: 5px; padding: 4px 7px; background: #f1eee8; color: #777064; font-size: 10px; }
