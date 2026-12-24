@@ -55,20 +55,30 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   const orderedOutline = useMemo(() => {
-    const depth = (node: OutlineNode) => {
-      let value = 0;
-      let parent = node.parentId;
-      const seen = new Set([node.id]);
-      while (parent && value < 20 && !seen.has(parent)) {
-        seen.add(parent);
-        const found = outline.find((item) => item.id === parent);
-        if (!found) break;
-        value += 1;
-        parent = found.parentId;
+    const children = new Map<string | null, OutlineNode[]>();
+    for (const node of outline) {
+      const siblings = children.get(node.parentId) ?? [];
+      siblings.push(node);
+      children.set(node.parentId, siblings);
+    }
+    for (const siblings of children.values()) siblings.sort((a, b) => a.sortOrder - b.sortOrder);
+    const result: Array<OutlineNode & { depth: number }> = [];
+    const visited = new Set<string>();
+    const stack = [...(children.get(null) ?? [])].reverse().map((node) => ({ node, depth: 0 }));
+    while (stack.length) {
+      const entry = stack.pop()!;
+      if (visited.has(entry.node.id)) continue;
+      visited.add(entry.node.id);
+      result.push({ ...entry.node, depth: entry.depth });
+      const descendants = children.get(entry.node.id) ?? [];
+      for (let index = descendants.length - 1; index >= 0; index -= 1) {
+        stack.push({ node: descendants[index], depth: Math.min(entry.depth + 1, 20) });
       }
-      return value;
-    };
-    return [...outline].sort((a, b) => a.sortOrder - b.sortOrder).map((node) => ({ ...node, depth: depth(node) }));
+    }
+    for (const node of [...outline].sort((a, b) => a.sortOrder - b.sortOrder)) {
+      if (!visited.has(node.id)) result.push({ ...node, depth: 0 });
+    }
+    return result;
   }, [outline]);
 
   async function createOutline(event: React.FormEvent) {
@@ -88,7 +98,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
 
-  async function updateNode(node: OutlineNode, patch: Partial<Pick<OutlineNode, "title" | "summary">>) {
+  async function updateNode(node: OutlineNode, patch: Partial<Pick<OutlineNode, "title" | "summary" | "sortOrder">>) {
     setBusy(true); setError("");
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}`, {
@@ -101,6 +111,18 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
 
+  async function moveNode(node: OutlineNode, direction: "UP" | "DOWN") {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}/reorder`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ direction }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "调整大纲顺序失败");
+      if (data.moved) await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "调整大纲顺序失败"); }
+    finally { setBusy(false); }
+  }
   async function deleteNode(node: OutlineNode) {
     if (!window.confirm(`删除「${node.title}」？其子节点会保留并提升为根节点。`)) return;
     setBusy(true); setError("");
@@ -170,14 +192,16 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         <button className="primary-button compact" disabled={busy || !title.trim()}>{busy ? "处理中…" : "添加大纲"}</button>
       </form>
       <div className="story-outline-list">
-        {orderedOutline.map((node) => <article className="story-outline-item" key={node.id} style={{ marginLeft: `${Math.min(node.depth, 5) * 18}px` }}>
+        {orderedOutline.map((node) => { const siblings = orderedOutline.filter((item) => item.parentId === node.parentId); const siblingIndex = siblings.findIndex((item) => item.id === node.id); return <article className="story-outline-item" key={node.id} style={{ marginLeft: `${Math.min(node.depth, 5) * 18}px` }}>
           <div className="story-item-main"><strong>{node.title}</strong>{node.summary && <p>{node.summary}</p>}</div>
           <div className="story-item-actions">
             <button className="text-button" disabled={busy} onClick={() => { setParentId(node.id); setTitle(""); setSummary(""); window.setTimeout(() => document.getElementById("story-outline-title")?.focus(), 0); }}>添加子节点</button>
+            <button className="text-button" disabled={busy || siblingIndex === 0} aria-label={`将${node.title}上移`} onClick={() => void moveNode(node, "UP")}>上移</button>
+            <button className="text-button" disabled={busy || siblingIndex === siblings.length - 1} aria-label={`将${node.title}下移`} onClick={() => void moveNode(node, "DOWN")}>下移</button>
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改大纲标题", node.title); if (value?.trim()) void updateNode(node, { title: value.trim() }); }}>改名</button>
             <button className="text-button danger-text" disabled={busy} onClick={() => deleteNode(node)}>删除</button>
           </div>
-        </article>)}
+        </article>; })}
         {!orderedOutline.length && <p className="quiet story-empty">还没有大纲节点。先创建一个故事阶段或章节概要。</p>}
       </div>
     </> : <>

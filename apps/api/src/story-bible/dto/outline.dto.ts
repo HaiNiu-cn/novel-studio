@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from "class-validator";
 
 export class CreateOutlineNodeDto {
   @IsString()
@@ -40,4 +40,9 @@ export class UpdateOutlineNodeDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+}
+
+export class ReorderOutlineNodeDto {
+  @IsIn(["UP", "DOWN"])
+  direction!: "UP" | "DOWN";
 }

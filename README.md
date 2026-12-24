@@ -4,7 +4,7 @@ A commercial AI novel-writing workspace with a stateful agent engine, cloud mode
 
 ## Product direction
 
-- Web workspace for projects, outlines, chapters, editing, history, and export.
+- Web workspace for projects, hierarchical story outlines with sibling reordering, chapters, editing, history, and export.
 - Cloud API for identity, project metadata, permissions, tasks, and billing.
 - AI worker for generation, analysis, consistency checks, and workflow orchestration.
 - Optional local bridge for Ollama and vLLM inference. The bridge initiates an outbound authenticated connection; the cloud never directly accesses the user's machine.

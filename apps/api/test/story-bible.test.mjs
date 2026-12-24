@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { StoryBibleService } = require("../dist/story-bible/story-bible.service.js");
 
 function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
-  const calls = { outlineCreates: [], outlineUpdates: [], entityCreates: [], entityUpdates: [], rawLocks: 0 };
+  const calls = { outlineCreates: [], outlineUpdates: [], outlineReorders: [], entityCreates: [], entityUpdates: [], rawLocks: 0 };
   const tx = {
     $queryRaw: async () => { calls.rawLocks += 1; return projectExists ? [{ id: "project-1" }] : []; },
     outlineNode: {
@@ -16,7 +16,8 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
         return null;
       },
       create: async ({ data }) => { calls.outlineCreates.push(data); return { id: "new-node", ...data }; },
-      update: async ({ data }) => { calls.outlineUpdates.push(data); return { id: "node-1", ...data }; },
+      update: async ({ where, data }) => { calls.outlineUpdates.push(data); calls.outlineReorders.push({ where, data }); return { id: where.id, ...data }; },
+      findMany: async ({ where }) => nodes.filter((node) => node.projectId === where.projectId && node.parentId === where.parentId).sort((a, b) => a.sortOrder - b.sortOrder).map(({ id, sortOrder }) => ({ id, sortOrder })),
     },
     storyEntity: {
       findFirst: async () => null,
@@ -84,4 +85,29 @@ test("story outline creation rejects deleted or foreign projects", async () => {
     () => service.createOutline("other-user", "project-1", { title: "Private outline" }),
     /作品不存在/,
   );
+});
+
+test("outline sibling reorder swaps adjacent sort positions atomically under the project lock", async () => {
+  const nodes = [
+    { id: "first", projectId: "project-1", parentId: null, sortOrder: 0 },
+    { id: "second", projectId: "project-1", parentId: null, sortOrder: 1 },
+    { id: "child", projectId: "project-1", parentId: "first", sortOrder: 0 },
+  ];
+  const { service, calls } = makeService({ nodes });
+  const result = await service.reorderOutline("owner-1", "project-1", "second", "UP");
+  assert.equal(calls.rawLocks, 1);
+  assert.deepEqual(calls.outlineReorders, [
+    { where: { id: "second" }, data: { sortOrder: 2 } },
+    { where: { id: "first" }, data: { sortOrder: 1 } },
+    { where: { id: "second" }, data: { sortOrder: 0 } },
+  ]);
+  assert.deepEqual(result, { moved: true, id: "second", sortOrder: 0 });
+});
+
+test("outline sibling reorder is a no-op at the edge and cannot access a foreign project", async () => {
+  const nodes = [{ id: "only", projectId: "project-1", parentId: null, sortOrder: 0 }];
+  const { service } = makeService({ nodes });
+  assert.deepEqual(await service.reorderOutline("owner-1", "project-1", "only", "UP"), { moved: false, id: "only", sortOrder: 0 });
+  const foreign = makeService({ projectExists: false });
+  await assert.rejects(() => foreign.service.reorderOutline("other-user", "project-1", "only", "DOWN"), /作品不存在/);
 });
