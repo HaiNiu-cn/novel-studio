@@ -164,3 +164,69 @@ test("successful invoice events recover past-due subscriptions", async () => {
   assert.equal(subscriptionUpdate.data.status, "active");
   assert.deepEqual(userUpdate, { where: { id: "user-1" }, data: { planKey: "creator" } });
 });
+
+
+test("checkout completion cannot downgrade a newer active subscription to incomplete", async () => {
+  const created = 1_800_000_500;
+  let upsert;
+  let userUpdates = 0;
+  const service = new BillingService({
+    stripeWebhookEvent: createWebhookLedger(),
+    subscription: {
+      findUnique: async () => ({
+        status: "active", planKey: "creator", providerSubscriptionId: "sub_1",
+        providerUpdatedAt: new Date((created - 60) * 1000),
+      }),
+      upsert: async (args) => { upsert = args; return {}; },
+    },
+    user: { update: async () => { userUpdates += 1; } },
+  }, {
+    listPlans: () => [
+      { key: "free", name: "Free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 },
+      { key: "creator", name: "Creator", stripePriceId: "price_creator", maxActiveTasks: 6, maxTasksPerHour: 100, monthlyTokenLimit: 2_000_000 },
+    ],
+  });
+
+  await service.handleWebhookEvent({
+    id: "evt_checkout_after_subscription_update",
+    created,
+    type: "checkout.session.completed",
+    data: { object: {
+      metadata: { userId: "user-1", planKey: "creator" },
+      customer: "cus_1", subscription: "sub_1",
+    } },
+  });
+
+  assert.equal(upsert.update.status, "active");
+  assert.equal(upsert.update.planKey, "creator");
+  assert.equal(upsert.update.providerUpdatedAt.getTime(), created * 1000);
+  assert.equal(userUpdates, 0);
+});
+
+test("stale checkout completion cannot replace a newer subscription", async () => {
+  const created = 1_800_000_600;
+  let upserts = 0;
+  const service = new BillingService({
+    stripeWebhookEvent: createWebhookLedger(),
+    subscription: {
+      findUnique: async () => ({
+        status: "canceled", planKey: "free", providerSubscriptionId: "sub_new",
+        providerUpdatedAt: new Date((created + 60) * 1000),
+      }),
+      upsert: async () => { upserts += 1; },
+    },
+  }, { listPlans: () => [{ key: "free", name: "Free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }] });
+
+  const result = await service.handleWebhookEvent({
+    id: "evt_stale_checkout",
+    created,
+    type: "checkout.session.completed",
+    data: { object: {
+      metadata: { userId: "user-1", planKey: "creator" },
+      customer: "cus_old", subscription: "sub_old",
+    } },
+  });
+
+  assert.deepEqual(result, { received: true, ignored: true, stale: true });
+  assert.equal(upserts, 0);
+});
