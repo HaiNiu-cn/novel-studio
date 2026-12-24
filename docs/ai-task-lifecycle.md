@@ -14,3 +14,13 @@ A retry preserves any already-persisted output. The worker can reuse that output
 ## Worker behavior
 
 The worker checks task status while a provider request is running and cancels the local generation coroutine after observing a terminal state. Worker status updates are conditional on the task still being `QUEUED` or `RUNNING`, so a late completion cannot overwrite a user cancellation.
+
+## Usage limits
+
+The current server defaults are:
+
+- At most 3 queued or running tasks per user at a time.
+- At most 30 newly submitted tasks per user in a rolling hour.
+- At most 3 successful retry enqueues per task.
+
+The API locks the owning user row while checking limits and creating or re-queueing a task. This serializes simultaneous submissions from the same account, preventing requests that arrive together from bypassing the active-task cap. The retry counter is persisted on the task; failed queue insertion rolls back the counter when the task is still queued.

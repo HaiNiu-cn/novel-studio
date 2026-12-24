@@ -24,7 +24,8 @@
 ### Generation pipeline
 
 - [x] Add authenticated user cancellation and explicit retry controls for failed/cancelled AI tasks, with queue-failure rollback.
-- Add task progress events, automatic retry policy, and per-user quotas.
+- [x] Enforce per-user active-task and hourly submission quotas, plus a persisted per-task retry cap.
+- Add task progress events and automatic retry policy.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - Add provider connectivity tests, cost accounting, and model usage telemetry.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
