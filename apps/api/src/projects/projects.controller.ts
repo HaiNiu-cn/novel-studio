@@ -24,6 +24,11 @@ export class ProjectsController {
     return this.projects.duplicate(request.user.sub, projectId);
   }
 
+  @Post("archive/import")
+  restoreArchive(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.projects.restoreArchive(request.user.sub, body);
+  }
+
   @Get(":projectId/archive")
   @Header("Content-Type", "application/json; charset=utf-8")
   @Header("Content-Disposition", 'attachment; filename="novel-studio-project.json"')

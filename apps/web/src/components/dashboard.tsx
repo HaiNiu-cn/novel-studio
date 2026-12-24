@@ -28,6 +28,7 @@ export function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [filter, setFilter] = useState<ProjectFilter>("ACTIVE");
 
   const visibleProjects = useMemo(
@@ -113,6 +114,31 @@ export function Dashboard() {
     }
   }
 
+  async function importArchive(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { setError("备份文件不能超过 10 MB"); return; }
+    setImportBusy(true);
+    setError("");
+    try {
+      const archive = JSON.parse(await file.text());
+      const response = await fetch("/api/projects/archive/import", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(archive),
+      });
+      const data = await response.json();
+      if (response.status === 401) { router.replace("/login"); return; }
+      if (!response.ok) throw new Error(data.message || "导入项目备份失败");
+      setProjects((current) => [data, ...current]);
+      setFilter("ACTIVE");
+      router.push(`/projects/${data.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "导入项目备份失败");
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
   async function logout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
     if (!response.ok) {
@@ -145,7 +171,7 @@ export function Dashboard() {
         <h1>每一个故事，都值得认真展开。</h1>
         <p className="subtitle">在这里整理世界观、规划情节、写下章节，并让 AI 在需要时成为你的创作搭档。</p>
         <section id="projects">
-          <div className="section-head"><h2>我的作品</h2><button className="small-button" onClick={() => setShowCreate((v) => !v)}>＋ 创建作品</button></div>
+          <div className="section-head"><h2>我的作品</h2><div className="form-actions"><label className="secondary-button">{importBusy ? "导入中…" : "导入完整备份"}<input type="file" accept=".json,application/json" onChange={importArchive} disabled={importBusy} hidden /></label><button className="small-button" onClick={() => setShowCreate((v) => !v)}>＋ 创建作品</button></div></div>
           {error && <p className="form-error" role="alert">{error}</p>}
           {showCreate && <form className="create-project-form" onSubmit={createProject}>
             <label>作品名称<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} placeholder="给你的故事起个名字" /></label>
