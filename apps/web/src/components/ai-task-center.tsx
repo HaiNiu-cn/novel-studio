@@ -23,6 +23,7 @@ type Task = {
   startedAt: string | null;
   completedAt: string | null;
 };
+type UsageSummary = { taskCount: number; promptTokens: number; completionTokens: number; totalTokens: number; estimatedCostUsd: string | null; pricedTaskCount: number };
 type Filter = "ALL" | "ACTIVE" | "COMPLETED" | "FAILED";
 type TaskDetail = { input: { prompt?: string; context?: string } | null; output: { text?: string } | null; error: string | null };
 
@@ -34,6 +35,7 @@ const typeLabels: Record<string, string> = { CONTINUE: "续写", POLISH: "润色
 export function AiTaskCenter() {
   const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -58,14 +60,26 @@ export function AiTaskCenter() {
     }
   }, [router]);
 
-  useEffect(() => { void loadTasks(true); }, [loadTasks]);
+  const loadUsageSummary = useCallback(async () => {
+    try {
+      const response = await fetch("/api/ai-tasks/usage", { cache: "no-store" });
+      if (response.status === 401) { router.replace("/login"); return; }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "用量统计加载失败");
+      setUsage(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "用量统计加载失败");
+    }
+  }, [router]);
+
+  useEffect(() => { void loadTasks(true); void loadUsageSummary(); }, [loadTasks, loadUsageSummary]);
 
   const hasActiveTasks = tasks.some((task) => task.status === "QUEUED" || task.status === "RUNNING");
   useEffect(() => {
     if (!hasActiveTasks) return;
-    const timer = window.setInterval(() => { void loadTasks(); }, 5000);
+    const timer = window.setInterval(() => { void loadTasks(); void loadUsageSummary(); }, 5000);
     return () => window.clearInterval(timer);
-  }, [hasActiveTasks, loadTasks]);
+  }, [hasActiveTasks, loadTasks, loadUsageSummary]);
 
   const counts = useMemo(() => ({
     ALL: tasks.length,
@@ -115,8 +129,14 @@ export function AiTaskCenter() {
   }
 
   return <section id="tasks" className="task-center">
-    <div className="section-head"><div><h2>AI 任务记录</h2><p className="quiet">最近 50 条任务，运行中的任务会自动刷新状态。</p></div><button className="text-button" onClick={() => loadTasks(true)} disabled={loading}>刷新</button></div>
+    <div className="section-head"><div><h2>AI 任务记录</h2><p className="quiet">最近 50 条任务，运行中的任务会自动刷新状态。</p></div><button className="text-button" onClick={() => { void loadTasks(true); void loadUsageSummary(); }} disabled={loading}>刷新</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
+    {usage && <div className="usage-summary" aria-label="累计 AI 用量统计">
+      <div><span>累计任务</span><strong>{usage.taskCount.toLocaleString("zh-CN")}</strong></div>
+      <div><span>累计 Token</span><strong>{usage.totalTokens.toLocaleString("zh-CN")}</strong><small>输入 {usage.promptTokens.toLocaleString("zh-CN")} · 输出 {usage.completionTokens.toLocaleString("zh-CN")}</small></div>
+      <div><span>预估总费用</span><strong>{usage.estimatedCostUsd === null ? "—" : `${Number(usage.estimatedCostUsd).toFixed(6)} USD`}</strong><small>{usage.pricedTaskCount.toLocaleString("zh-CN")} 条任务已配置价格</small></div>
+    </div>}
+
     <div className="task-filters" role="group" aria-label="AI 任务状态筛选">
       {(["ALL", "ACTIVE", "COMPLETED", "FAILED"] as Filter[]).map((value) => <button key={value} className={filter === value ? "selected" : ""} aria-pressed={filter === value} onClick={() => setFilter(value)}>
         {{ ALL: "全部", ACTIVE: "进行中", COMPLETED: "已完成", FAILED: "失败/取消" }[value]} <span>{counts[value]}</span>
