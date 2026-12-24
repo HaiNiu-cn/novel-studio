@@ -134,7 +134,7 @@ class LocalBridge:
                     )
                     completed.raise_for_status()
                     print(f"Completed local task {task_id}")
-                except Exception as exc:
+                except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                     message = str(exc)[:800] or exc.__class__.__name__
                     try:
                         failed = await self.client.post(
@@ -142,7 +142,7 @@ class LocalBridge:
                             json={"error": message},
                         )
                         failed.raise_for_status()
-                    except Exception:
+                    except (httpx.HTTPError, ValueError):
                         print(f"Could not report failed task {task_id}; it will be reclaimed after its lease expires.")
                     print(f"Local task {task_id} failed: {message}")
             except httpx.HTTPStatusError as exc:
