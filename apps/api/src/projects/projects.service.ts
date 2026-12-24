@@ -219,7 +219,7 @@ export class ProjectsService {
       throw new BadRequestException("仅支持不超过 10 MB 的 DOCX 文件");
     }
     const form = new FormData();
-    form.set("file", new Blob([file.buffer], { type: file.mimetype }), file.originalname);
+    form.set("file", new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);
     const response = await this.callDocumentWorker("docx/import", { method: "POST", body: form });
     if (!response.ok) throw new BadRequestException("DOCX 文件解析失败");
     const parsed = await response.json() as { title?: unknown; chapters?: unknown };
