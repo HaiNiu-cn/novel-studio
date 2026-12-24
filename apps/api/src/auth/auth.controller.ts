@@ -5,6 +5,8 @@ import { AuthRateLimitGuard } from "./auth-rate-limit.guard";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
+import { RequestPasswordResetDto } from "./dto/request-password-reset.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { RegisterDto } from "./dto/register.dto";
 
 function sessionMetadata(request: Request) {
@@ -29,6 +31,18 @@ export class AuthController {
   @Post("login")
   login(@Req() request: Request, @Body() body: LoginDto) {
     return this.auth.login(body, sessionMetadata(request));
+  }
+
+  @UseGuards(AuthRateLimitGuard)
+  @Post("password-reset/request")
+  requestPasswordReset(@Body() body: RequestPasswordResetDto) {
+    return this.auth.requestPasswordReset(body.email);
+  }
+
+  @UseGuards(AuthRateLimitGuard)
+  @Post("password-reset/confirm")
+  resetPassword(@Body() body: ResetPasswordDto) {
+    return this.auth.resetPassword(body.token, body.password);
   }
 
   @UseGuards(AuthRateLimitGuard)
