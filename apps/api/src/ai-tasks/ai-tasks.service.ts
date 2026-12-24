@@ -432,7 +432,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     if (!existing) throw new NotFoundException("AI 任务不存在");
     const inputRecord = existing.input && typeof existing.input === "object" && !Array.isArray(existing.input) ? existing.input as Record<string, unknown> : {};
     const estimatedPromptTokens = Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 2);
-    const estimatedCompletionTokens = typeof outputRecord.text === "string" ? Math.ceil(outputRecord.text.length / 3) : undefined;
+    const estimatedCompletionTokens = typeof outputRecord.text === "string" ? Math.ceil(outputRecord.text.length / 2) : undefined;
     const promptTokens = safeInteger(usage.prompt_tokens) ?? estimatedPromptTokens;
     const completionTokens = safeInteger(usage.completion_tokens) ?? estimatedCompletionTokens;
     const totalTokens = safeInteger(usage.total_tokens) ?? (promptTokens !== undefined && completionTokens !== undefined ? promptTokens + completionTokens : undefined);
