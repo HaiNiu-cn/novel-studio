@@ -61,3 +61,31 @@ test("worker completion omits estimated cost when token pricing is not configure
   });
   assert.equal(Object.hasOwn(update.data, "estimatedCostUsd"), false);
 });
+
+test("usage summary aggregates only the authenticated owner's token and estimated cost totals", async () => {
+  let aggregateArgs;
+  let countArgs;
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: {
+    aggregate: async (args) => {
+      aggregateArgs = args;
+      return {
+        _count: { _all: 7 },
+        _sum: { promptTokens: 1000, completionTokens: 2000, totalTokens: 3000, estimatedCostUsd: { toString: () => "0.01234567" } },
+      };
+    },
+    count: async (args) => { countArgs = args; return 4; },
+  } };
+  const summary = await service.usageSummary("owner-1");
+  assert.equal(aggregateArgs.where.ownerId, "owner-1");
+  assert.equal(countArgs.where.ownerId, "owner-1");
+  assert.equal(countArgs.where.estimatedCostUsd.not, null);
+  assert.deepEqual(summary, {
+    taskCount: 7,
+    promptTokens: 1000,
+    completionTokens: 2000,
+    totalTokens: 3000,
+    estimatedCostUsd: "0.01234567",
+    pricedTaskCount: 4,
+  });
+});
