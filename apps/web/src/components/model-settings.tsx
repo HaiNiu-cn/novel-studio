@@ -67,7 +67,7 @@ export function ModelSettings() {
       <div className="eyebrow">Model connections</div><h1>连接你的 AI 模型。</h1>
       <p className="subtitle">支持 OpenAI 兼容接口。密钥会在服务端加密保存，不会发送给浏览器以外的第三方。</p>
       <div className="settings-card"><h2>已配置模型</h2>
-        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入 ${item.inputPricePerMillion ?? "未设置"} / 输出 ${item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
+        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入：{item.inputPricePerMillion ?? "未设置"} USD / 百万 tokens · 输出：{item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
       </div>
       <form className="settings-card settings-form" onSubmit={submit}>
         <h2>添加模型服务</h2>
