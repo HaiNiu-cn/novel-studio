@@ -25,7 +25,8 @@ test("billing usage separates consumed tokens from active reservations", async (
   assert.equal(usage.reservedTokens, 40);
   assert.equal(usage.remainingTokens, 340);
   assert.equal(usage.taskCount, 4);
-  assert.equal(calls[0].createdAt.gte instanceof Date, true);
+  assert.equal(calls[0].completedAt.gte instanceof Date, true);
+  assert.equal(calls[0].status, "COMPLETED");
   assert.equal(calls[1].reservedAt.gte instanceof Date, true);
 });
 
