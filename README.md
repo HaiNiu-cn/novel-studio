@@ -12,7 +12,7 @@ A commercial AI novel-writing workspace with a stateful agent engine, cloud mode
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md), and [docs/story-planning.md](docs/story-planning.md).
+See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), [docs/roadmap.md](docs/roadmap.md), [docs/story-planning.md](docs/story-planning.md), and [docs/ai-task-lifecycle.md](docs/ai-task-lifecycle.md).
 
 ## Local development
 
