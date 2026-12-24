@@ -19,7 +19,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
       updateMany: async (args) => { calls.updates.push(args); return { count: 1 }; },
     },
   };
-  const prisma = { $transaction: async (callback) => callback(tx) };
+  const prisma = { aITask: tx.aITask, $transaction: async (callback) => callback(tx) };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.models = { getForTask: async () => ({ id: "model-1" }) };
