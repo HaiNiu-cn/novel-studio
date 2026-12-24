@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     { status: unavailable ? 503 : 200 },
   );
   // Always clear the browser cookie, even if the API is temporarily down.
-  response.cookies.set(REFRESH_COOKIE, "", {\n    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: 0,\n  });\n  response.cookies.set(ACCESS_COOKIE, "", {
+  response.cookies.set(REFRESH_COOKIE, "", {\n    httpOnly: true,\n    secure: process.env.NODE_ENV === "production",\n    sameSite: "strict",\n    path: "/",\n    maxAge: 0,\n  });\n  response.cookies.set(ACCESS_COOKIE, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
