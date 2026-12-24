@@ -10,7 +10,8 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from .retry import generate_with_retry
+from .provider import generate
+from .retry import generate_with_retry as retry_provider
 from .schemas import TaskMessage, TaskPayload
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -106,10 +107,10 @@ async def fetch_task_status(task_id: str) -> dict:
         return data if isinstance(data, dict) else {}
 
 
-async def generate_with_cancellation(payload: TaskPayload, generate_fn=generate_with_retry) -> dict | None:
+async def generate_with_cancellation(payload: TaskPayload, generate_fn=None) -> dict | None:
     await report_progress(payload.taskId, 25, "正在请求模型服务")
     progress = 25
-    generation = asyncio.create_task(generate_fn(payload))
+    generation = asyncio.create_task(generate_fn(payload) if generate_fn else retry_provider(payload, generate_fn=generate))
     try:
         while not generation.done():
             done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)
@@ -201,7 +202,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
             result = payload.existingOutput
         else:
             try:
-                result = await generate_with_cancellation(payload, generate_fn=generate_with_retry)
+                result = await generate_with_cancellation(payload)
             except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
                 logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
                 await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
