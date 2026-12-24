@@ -73,6 +73,13 @@ test("AI task creation returns the existing task for a repeated owner idempotenc
   assert.equal(calls.counts.length, 0);
   assert.equal(calls.queue.length, 0);
 });
+test("new idempotent submissions persist their key and enqueue once", async () => {
+  const { service, calls } = makeCreateService();
+  const result = await service.create("owner-1", { ...input, idempotencyKey: "fresh-request-key-123456" });
+  assert.equal(calls.creates[0].data.idempotencyKey, "fresh-request-key-123456");
+  assert.equal(calls.queue.length, 1);
+  assert.equal(result.deduplicated, false);
+});
 test("queue failure only marks the still-queued task failed", async () => {
   const { service, calls } = makeCreateService({ queueResult: null });
   await assert.rejects(() => service.create("owner-1", input), /AI 任务队列暂不可用/);
