@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException, TooManyRequestsException } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -44,13 +44,13 @@ export class AiTasksService implements OnModuleDestroy {
       }
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
       if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new TooManyRequestsException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`);
+        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
       }
       const recentCount = await tx.aITask.count({
         where: { ownerId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
       });
       if (recentCount >= MAX_TASKS_PER_HOUR_PER_USER) {
-        throw new TooManyRequestsException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`);
+        throw new HttpException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
       }
       return tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: input.context ?? "" } },
@@ -122,7 +122,7 @@ export class AiTasksService implements OnModuleDestroy {
       await this.lockOwner(tx, ownerId);
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
       if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new TooManyRequestsException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`);
+        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
       }
       const changed = await tx.aITask.updateMany({
         where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
