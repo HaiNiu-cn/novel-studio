@@ -56,3 +56,8 @@ The review is context-limited and model-generated, not a formal proof. A missing
 ## Cumulative usage summary
 
 The authenticated `GET /api/ai-tasks/usage` endpoint aggregates task count, prompt/completion/total tokens, and estimated USD costs for the current owner only. Costs are summed from tasks that have a completed estimate; unpriced tasks remain in token totals but do not contribute a fabricated cost. The dashboard refreshes the summary while tasks are active and after task actions.
+
+
+## Worker lock lease renewal
+
+A worker acquires each task lock with a unique token and a bounded Redis TTL. While processing, it renews the lease periodically with a compare-and-expire Lua script; a worker can extend only the lock whose value still matches its token. This prevents a long model request from silently outliving the original lease and allowing another consumer to start the same task. Lock release remains compare-and-delete, so a stale worker cannot delete a newer worker's lease. If renewal reports that ownership has changed, the heartbeat fails rather than extending another worker's lock.

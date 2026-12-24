@@ -30,6 +30,13 @@ if redis.call("get", KEYS[1]) == ARGV[1] then
 end
 return 0
 """
+RENEW_LOCK_SCRIPT = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("expire", KEYS[1], ARGV[2])
+end
+return 0
+"""
+TASK_LOCK_RENEW_INTERVAL_SECONDS = max(1, TASK_LOCK_TTL_SECONDS // 3)
 # There is currently one worker consumer group. ACK+XDEL is atomic so completed
 # entries do not accumulate indefinitely in the task stream.
 ACK_AND_DELETE_SCRIPT = """
@@ -107,14 +114,20 @@ async def fetch_task_status(task_id: str) -> dict:
         return data if isinstance(data, dict) else {}
 
 
-async def generate_with_cancellation(payload: TaskPayload, generate_fn=None) -> dict | None:
+async def generate_with_cancellation(payload: TaskPayload, generate_fn=None, lock_heartbeat: asyncio.Task | None = None) -> dict | None:
     await report_progress(payload.taskId, 25, "正在请求模型服务")
     progress = 25
     generation = asyncio.create_task(generate_fn(payload) if generate_fn else retry_provider(payload, generate_fn=generate))
     try:
         while not generation.done():
-            done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)
-            if done:
+            watched = {generation}
+            if lock_heartbeat is not None:
+                watched.add(lock_heartbeat)
+            done, _ = await asyncio.wait(watched, timeout=TASK_STATUS_POLL_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+            if lock_heartbeat is not None and lock_heartbeat in done:
+                await lock_heartbeat
+                raise RuntimeError(f"AI task {payload.taskId} lock heartbeat stopped")
+            if generation in done:
                 return await generation
             progress = min(85, progress + 3)
             await report_progress(payload.taskId, progress, "正在生成内容")
@@ -156,6 +169,20 @@ async def release_task_lock(task_id: str, token: str):
     await redis.eval(RELEASE_LOCK_SCRIPT, 1, key, token)
 
 
+async def renew_task_lock(task_id: str, token: str) -> bool:
+    assert redis is not None
+    key = f"{TASK_LOCK_PREFIX}:{task_id}"
+    result = await redis.eval(RENEW_LOCK_SCRIPT, 1, key, token, TASK_LOCK_TTL_SECONDS)
+    return result == 1
+
+
+async def maintain_task_lock(task_id: str, token: str):
+    while True:
+        await asyncio.sleep(TASK_LOCK_RENEW_INTERVAL_SECONDS)
+        if not await renew_task_lock(task_id, token):
+            raise RuntimeError(f"AI task {task_id} lock ownership was lost")
+
+
 async def process_message(message_id: str, fields: dict) -> bool:
     raw = fields.get("payload")
     if not raw:
@@ -172,6 +199,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
         logger.info("AI task %s is already being processed; leaving message pending", message.taskId)
         return False
 
+    lock_heartbeat = asyncio.create_task(maintain_task_lock(message.taskId, token))
     try:
         try:
             state = await report(message.taskId, "RUNNING")
@@ -202,7 +230,7 @@ async def process_message(message_id: str, fields: dict) -> bool:
             result = payload.existingOutput
         else:
             try:
-                result = await generate_with_cancellation(payload)
+                result = await generate_with_cancellation(payload, lock_heartbeat=lock_heartbeat)
             except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
                 logger.error("AI task %s failed (%s)", message.taskId, type(exc).__name__)
                 await report(message.taskId, "FAILED", error=f"{type(exc).__name__}: provider request failed")
@@ -222,6 +250,8 @@ async def process_message(message_id: str, fields: dict) -> bool:
         await report(message.taskId, "COMPLETED", output=result)
         return True
     finally:
+        lock_heartbeat.cancel()
+        await asyncio.gather(lock_heartbeat, return_exceptions=True)
         await release_task_lock(message.taskId, token)
 
 

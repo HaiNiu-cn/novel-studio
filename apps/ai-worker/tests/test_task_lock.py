@@ -51,6 +51,31 @@ def test_release_task_lock_uses_compare_and_delete_script(monkeypatch):
     )
 
 
+def test_renew_task_lock_uses_compare_and_expire_script(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(main, "redis", fake)
+    renewed = asyncio.run(main.renew_task_lock("task-1", "token-1"))
+    assert renewed is True
+    assert fake.eval_call == (
+        main.RENEW_LOCK_SCRIPT,
+        1,
+        f"{main.TASK_LOCK_PREFIX}:task-1",
+        "token-1",
+        main.TASK_LOCK_TTL_SECONDS,
+    )
+
+
+def test_renew_task_lock_fails_when_ownership_changed(monkeypatch):
+    fake = FakeRedis()
+
+    async def another_worker_owns_lock(*_args):
+        return 0
+
+    fake.eval = another_worker_owns_lock
+    monkeypatch.setattr(main, "redis", fake)
+    assert asyncio.run(main.renew_task_lock("task-1", "old-token")) is False
+
+
 def queue_message():
     return json.dumps({"taskId": "task-1"})
 
