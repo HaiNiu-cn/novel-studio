@@ -43,7 +43,7 @@
 - [x] Add project-scoped story timeline events with CRUD, ordering, Markdown export, and project duplication support.
 - [x] Add project-scoped character state tracking with optional chapter links, CRUD, Markdown export, and project duplication.
 - [x] Add project-scoped story memories and foreshadow tracking with status, optional chapter links, AI context, Markdown export, and project duplication.
-- Add provenance-aware retrieval and consistency checks after the basic data model and workflows are stable.
+- [x] Add an AI chapter-consistency review that compares the current chapter with story-bible/timeline references and bounded excerpts from up to 40 other chapters; reports evidence and risks without changing manuscript text.\n- Add provenance-aware retrieval and deeper automated consistency checks after the basic workflow is evaluated.
 - Defer complex multi-agent orchestration and vector search until reliable context construction and evaluation are in place.
 
 ### Reliability and release
