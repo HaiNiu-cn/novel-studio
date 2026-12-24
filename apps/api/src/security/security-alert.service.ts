@@ -15,7 +15,7 @@ export class SecurityAlertService {
     this.logger.warn(JSON.stringify(payload));
 
     const webhookUrl = process.env.SECURITY_ALERT_WEBHOOK_URL?.trim();
-    if (!webhookUrl) return;
+    if (!notify || !webhookUrl) return;
 
     try {
       const response = await fetch(webhookUrl, {
