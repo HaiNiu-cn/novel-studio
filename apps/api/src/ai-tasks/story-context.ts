@@ -12,7 +12,27 @@ const TYPE_LABELS: Record<string, string> = {
   EVENT: "事件",
 };
 const MAX_STORY_CONTEXT_CHARS = 12_000;
-const MAX_ITEMS_PER_SECTION = 60;\n\nfunction relevanceTerms(query: string): string[] {\n  const normalized = query.toLocaleLowerCase();\n  const terms = new Set<string>();\n  for (const word of normalized.match(/[\\p{Script=Han}]{2,}|[a-z0-9_]{3,}/gu) ?? []) {\n    if (/[\\p{Script=Han}]/u.test(word)) {\n      for (let index = 0; index < word.length - 1; index += 1) terms.add(word.slice(index, index + 2));\n    } else if (!new Set(["the", "and", "for", "with", "that", "this", "from", "have", "will", "chapter", "story"]).has(word)) {\n      terms.add(word);\n    }\n  }\n  return [...terms].slice(0, 120);\n}\n\nfunction relevanceScore(value: string, terms: string[]): number {\n  const text = value.toLocaleLowerCase();\n  let score = 0;\n  for (const term of terms) if (text.includes(term)) score += term.length > 2 ? 2 : 1;\n  return score;\n}
+const MAX_ITEMS_PER_SECTION = 60;
+
+function relevanceTerms(query: string): string[] {
+  const normalized = query.toLocaleLowerCase();
+  const terms = new Set<string>();
+  for (const word of normalized.match(/[\\p{Script=Han}]{2,}|[a-z0-9_]{3,}/gu) ?? []) {
+    if (/[\\p{Script=Han}]/u.test(word)) {
+      for (let index = 0; index < word.length - 1; index += 1) terms.add(word.slice(index, index + 2));
+    } else if (!["the", "and", "for", "with", "that", "this", "from", "have", "will", "chapter", "story"].includes(word)) {
+      terms.add(word);
+    }
+  }
+  return [...terms].slice(0, 120);
+}
+
+function relevanceScore(value: string, terms: string[]): number {
+  const text = value.toLocaleLowerCase();
+  let score = 0;
+  for (const term of terms) if (text.includes(term)) score += term.length > 2 ? 2 : 1;
+  return score;
+}
 
 function clean(value: string, limit: number): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\s+/g, " ").trim().slice(0, limit);
@@ -84,11 +104,21 @@ export function buildProjectStoryContext(input: {
 
   const storyMemories = input.storyMemories ?? [];
   if (storyMemories.length && hasCapacity()) {
-    append("【故事记忆与伏笔】");
-    for (const memory of storyMemories.slice(0, MAX_ITEMS_PER_SECTION).sort((a, b) => a.type.localeCompare(b.type) || a.sortOrder - b.sortOrder)) {
+    append("【故事记忆与伏笔（按当前任务相关度排序）】");
+    const terms = relevanceTerms(input.relevanceQuery ?? "");
+    const rankedMemories = storyMemories.map((memory, index) => ({
+      memory,
+      index,
+      score: relevanceScore(memory.title + " " + memory.content, terms) +
+        (memory.status === "ACTIVE" ? 2 : 0) + (memory.type === "FORESHADOWING" ? 1 : 0),
+    })).sort((a, b) => b.score - a.score ||
+      a.memory.type.localeCompare(b.memory.type) ||
+      a.memory.sortOrder - b.memory.sortOrder || a.index - b.index);
+    for (const { memory } of rankedMemories.slice(0, MAX_ITEMS_PER_SECTION)) {
       const kind = memory.type === "FORESHADOWING" ? "伏笔" : "故事记忆";
       const status = memory.status === "RESOLVED" ? "已回收" : "未解决";
-      append("- [" + kind + " · " + status + "] " + clean(memory.title, 180) + (memory.content ? "： " + clean(memory.content, 800) : ""));
+      append("- [" + kind + " · " + status + "] " + clean(memory.title, 180) +
+        (memory.content ? "： " + clean(memory.content, 800) : ""));
     }
   }
   if (!lines.length) return "";
@@ -164,13 +194,15 @@ export function buildRelevantConsistencyContext(chapters: StoryContextChapter[],
     if (remaining <= 0) break;
     const excerpt = item.plain.slice(0, Math.min(900, Math.max(0, remaining - 80)));
     if (!excerpt) break;
-    const line = "第 " + item.chapter.sortOrder + " 章《" + clean(item.chapter.title, 120) + "》" + (item.score ? "（相关度 " + item.score + "）" : "") + "：" + excerpt;
+    const line = "第 " + item.chapter.sortOrder + " 章《" + clean(item.chapter.title, 120) + "》" +
+      (item.score ? "（相关度 " + item.score + "）" : "") + "：" + excerpt;
     lines.push(line);
     remaining -= line.length + 1;
   }
   return lines.join("\\n").slice(0, 14_000);
 }
-\nexport function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
+
+export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
   const lines = [
     "【跨章节连续性参考】以下是本作品其他章节的有限摘录，可能不完整。仅将其作为证据来源；不要把推测当作事实。",
   ];
