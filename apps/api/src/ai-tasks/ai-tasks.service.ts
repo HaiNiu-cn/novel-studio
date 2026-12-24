@@ -176,11 +176,15 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         storyContext.slice(0, 12_000),
         (chapterContext || projectChapterContext).slice(0, 10_000),
       ].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const localExecution = model.provider === "ollama" || model.provider === "vllm";
+      if (localExecution) {
+        const activeBridges = await tx.bridge.count({ where: { ownerId, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 120_000) } } });
+        if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再提交本地模型任务");
+      }
       const task = await tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
-      const localExecution = model.provider === "ollama" || model.provider === "vllm";
       if (!localExecution) await tx.aITaskOutbox.create({ data: { taskId: task.id } });
       return { task, deduplicated: false, localExecution };
     });
