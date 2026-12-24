@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { AiTasksService } from "./ai-tasks.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
+import { UpdateTaskProgressDto } from "./dto/update-task-progress.dto";
 
 @Controller()
 export class AiTasksController {
@@ -51,6 +52,11 @@ export class AiTasksController {
     return this.tasks.getWorkerStatus(id);
   }
 
+  @Post("internal/ai-tasks/:id/progress")
+  workerProgress(@Param("id") id: string, @Headers("x-worker-secret") supplied: string | undefined, @Body() body: UpdateTaskProgressDto) {
+    this.assertWorkerSecret(supplied);
+    return this.tasks.workerProgress(id, body.progress, body.phase);
+  }
   @Post("internal/ai-tasks/:id/status")
   async workerUpdate(@Param("id") id: string, @Headers("x-worker-secret") supplied?: string, @Body() body?: { status?: "RUNNING" | "COMPLETED" | "FAILED"; output?: unknown; error?: string }) {
     this.assertWorkerSecret(supplied);
