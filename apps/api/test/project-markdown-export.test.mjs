@@ -32,3 +32,46 @@ test("exports chapter order, metadata, and all chapter content", () => {
   assert.match(markdown, /第二章正文/);
   assert.match(markdown, /题材：\*\* 科幻/);
 });
+
+test("exports nested story outline and typed story bible entries", () => {
+  const markdown = renderProjectMarkdown({
+    title: "星海",
+    description: "设定集",
+    genre: "科幻",
+    createdAt: new Date("2026-12-24T00:00:00.000Z"),
+    chapters: [{ title: "启程", content: "<p>正文</p>", wordCount: 2, sortOrder: 1 }],
+    outlineNodes: [
+      { id: "root", parentId: null, title: "第一幕", summary: "主角登场", sortOrder: 0 },
+      { id: "child", parentId: "root", title: "意外来客", summary: "推动冲突", sortOrder: 0 },
+      { id: "second", parentId: null, title: "第二幕", summary: "局势升级", sortOrder: 1 },
+    ],
+    storyEntities: [
+      { type: "CHARACTER", name: "林澈", description: "主角", details: "来自北境\n擅长调查", sortOrder: 0 },
+      { type: "LOCATION", name: "雾港", description: "边境城市", details: "", sortOrder: 0 },
+    ],
+  });
+  assert.ok(markdown.indexOf("## 故事大纲") < markdown.indexOf("## 人物与世界观设定"));
+  assert.ok(markdown.indexOf("- **第一幕**") < markdown.indexOf("  - **意外来客**"));
+  assert.ok(markdown.indexOf("  - **意外来客**") < markdown.indexOf("- **第二幕**"));
+  assert.match(markdown, /### 人物/);
+  assert.match(markdown, /林澈/);
+  assert.match(markdown, /来自北境/);
+  assert.match(markdown, /擅长调查/);
+  assert.match(markdown, /### 地点/);
+  assert.match(markdown, /雾港/);
+  assert.ok(markdown.indexOf("## 人物与世界观设定") < markdown.indexOf("## 章节目录"));
+});
+
+test("escapes markup in exported project and story labels", () => {
+  const markdown = renderProjectMarkdown({
+    title: "<script>alert(1)</script>",
+    description: null,
+    genre: null,
+    createdAt: new Date("2026-12-24T00:00:00.000Z"),
+    chapters: [],
+    storyEntities: [{ type: "CHARACTER", name: "<img src=x>", description: "", details: "", sortOrder: 0 }],
+  });
+  assert.match(markdown, /&lt;script&gt;/);
+  assert.match(markdown, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(markdown, /<script>/);
+});
