@@ -50,7 +50,7 @@ export function htmlToMarkdown(input: string): string {
       if (!src) return "";
       const url = safeMarkdownUrl(src);
       const alt = tag.match(/\balt\s*=\s*(["'])(.*?)\1/i)?.[2] ?? "";
-      return url ? "![" + alt.replace(/\]/g, "\\]") + "](<" + url + ">)" : "";
+      return url ? "![" + alt.replace(/\]/g, "\\]") + "](" + url + ")" : "";
     })
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .replace(/<h([1-6])\b[^>]*>/gi, (_tag, level: string) => "\n" + "#".repeat(Number(level)) + " ")
