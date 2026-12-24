@@ -98,7 +98,7 @@ export class AiTasksService implements OnModuleDestroy {
 
   async retry(ownerId: string, id: string) {
     const changed = await this.prisma.aITask.updateMany({
-      where: { id, ownerId, status: { in: ["FAILED", "CANCELLED"] } },
+      where: { id, ownerId, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
       data: { status: "QUEUED", error: null, startedAt: null, completedAt: null },
     });
     const task = await this.prisma.aITask.findFirst({
