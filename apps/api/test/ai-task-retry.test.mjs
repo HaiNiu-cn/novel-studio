@@ -7,12 +7,13 @@ const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
 function makeService({ updateResults = [{ count: 1 }], task = { id: "task-1", status: "QUEUED" }, queueResult = "1-0" } = {}) {
   const calls = { updates: [], find: [], queue: [] };
-  const prisma = {
-    aITask: {
-      updateMany: async (args) => { calls.updates.push(args); return updateResults.shift() ?? { count: 0 }; },
-      findFirst: async (args) => { calls.find.push(args); return task; },
-    },
+  const aITask = {
+    updateMany: async (args) => { calls.updates.push(args); return updateResults.shift() ?? { count: 0 }; },
+    findFirst: async (args) => { calls.find.push(args); return task; },
+    count: async () => 0,
   };
+  const tx = { $queryRaw: async () => [{ id: "owner-1" }], aITask };
+  const prisma = { aITask, $transaction: async (callback) => callback(tx) };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
@@ -23,11 +24,11 @@ test("retry atomically transitions only failed or cancelled owner tasks and re-e
   const { service, calls } = makeService();
   const result = await service.retry("owner-1", "task-1");
   assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] });
-  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", error: null, startedAt: null, completedAt: null });
+  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } });
   assert.equal(Object.hasOwn(calls.updates[0].data, "output"), false);
   assert.equal(calls.queue.length, 1);
   assert.deepEqual(JSON.parse(calls.queue[0][4]), { taskId: "task-1" });
-  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true });
+  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true, retryCount: undefined });
 });
 
 test("retry does not enqueue a task whose state already changed", async () => {
