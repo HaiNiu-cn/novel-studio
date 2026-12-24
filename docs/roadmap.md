@@ -30,11 +30,11 @@
 - [x] Automatically inject bounded outline, story-bible, and timeline context into project-scoped AI writing tasks.
 - [x] Include current chapter title and a bounded previous-chapter excerpt in AI task context.
 - [x] Add persisted monotonic task progress and phase reporting from the worker, surfaced in the task center.
-- Add automatic retry policy.
+- [x] Add bounded automatic retry policy for safe pre-delivery connection failures and explicit provider HTTP 429 responses; avoid ambiguous retry cases that can double-bill.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
 - [x] Record provider model, token usage, and request latency for completed AI tasks and display telemetry in the task center.
 - [x] Add authenticated model connectivity checks using DNS-pinned requests and no credential persistence.
-- Add cost accounting.
+- [x] Add user-configurable input/output token pricing, per-task price snapshots, and estimated USD cost reporting; leave estimates blank when prices are not configured.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
 
 ### Long-form story intelligence
