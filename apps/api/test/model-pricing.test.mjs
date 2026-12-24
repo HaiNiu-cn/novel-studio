@@ -12,7 +12,6 @@ test("model price update persists input and output rates without requiring API k
       findFirst: async () => ({ id: "model-1" }),
       update: async (args) => { updateArgs = args; return { id: "model-1", inputPricePerMillion: 0.15, outputPricePerMillion: 0.6 }; },
     },
-    modelConfigUpdate: null,
   };
   const prisma = {
     modelConfig: { findFirst: async () => ({ id: "model-1" }) },
