@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { BridgesService } from "./bridges.service";
+import { CreateBridgeDto } from "./dto/create-bridge.dto";
 
 @UseGuards(AuthGuard)
 @Controller("bridges")
@@ -8,7 +9,7 @@ export class BridgesController {
   constructor(private readonly bridges: BridgesService) {}
 
   @Post()
-  create(@Req() request: AuthenticatedRequest, @Body() body: { name?: string }) {
+  create(@Req() request: AuthenticatedRequest, @Body() body: CreateBridgeDto) {
     return this.bridges.create(request.user.sub, typeof body.name === "string" ? body.name : "我的本地 Bridge");
   }
 
