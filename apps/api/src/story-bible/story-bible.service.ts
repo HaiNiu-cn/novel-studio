@@ -46,8 +46,11 @@ export class StoryBibleService {
           const parent = await tx.outlineNode.findFirst({ where: { id: input.parentId, projectId }, select: { id: true } });
           if (!parent) throw new BadRequestException("父级大纲节点不存在");
           let cursor: string | null = parent.id;
+          const visited = new Set<string>();
           while (cursor) {
             if (cursor === nodeId) throw new BadRequestException("不能将节点移动到自己的子级之下");
+            if (visited.has(cursor)) throw new BadRequestException("大纲层级存在循环引用");
+            visited.add(cursor);
             const ancestor: { parentId: string | null } | null = await tx.outlineNode.findFirst({ where: { id: cursor, projectId }, select: { parentId: true } });
             cursor = ancestor?.parentId ?? null;
           }
