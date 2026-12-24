@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import io
 import os
+import zipfile
 from html.parser import HTMLParser
 from typing import Any
 
@@ -44,17 +45,29 @@ class _EditorHtmlText(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs):
+        if tag in {"script", "style"}:
+            self.skip_depth += 1
+            return
+        if self.skip_depth:
+            return
         if tag in self.BLOCK_TAGS and self.parts and not self.parts[-1].endswith("\\n"):
             self.parts.append("\\n")
 
     def handle_endtag(self, tag: str):
+        if tag in {"script", "style"} and self.skip_depth:
+            self.skip_depth -= 1
+            return
+        if self.skip_depth:
+            return
         if tag in self.BLOCK_TAGS:
             self.parts.append("\\n")
 
     def handle_data(self, data: str):
-        self.parts.append(data)
+        if not self.skip_depth:
+            self.parts.append(data)
 
     def text(self) -> str:
         return "".join(self.parts).replace("\\xa0", " ").strip()
@@ -76,6 +89,10 @@ async def import_docx(file: UploadFile = File(...), x_worker_secret: str | None 
     if len(payload) > MAX_DOCX_BYTES:
         raise HTTPException(status_code=413, detail="DOCX 文件不能超过 10 MB")
     try:
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 2000 or sum(entry.file_size for entry in entries) > 50 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="DOCX 解压后内容超过安全限制")
         document = Document(io.BytesIO(payload))
     except Exception as exc:
         raise HTTPException(status_code=400, detail="DOCX 文件无法解析") from exc
