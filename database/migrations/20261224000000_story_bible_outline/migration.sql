@@ -33,6 +33,6 @@ CREATE INDEX "StoryEntity_projectId_type_sortOrder_idx" ON "StoryEntity"("projec
 ALTER TABLE "OutlineNode" ADD CONSTRAINT "OutlineNode_projectId_fkey"
   FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "OutlineNode" ADD CONSTRAINT "OutlineNode_parentId_fkey"
-  FOREIGN KEY ("parentId") REFERENCES "OutlineNode"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("parentId") REFERENCES "OutlineNode"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "StoryEntity" ADD CONSTRAINT "StoryEntity_projectId_fkey"
   FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
