@@ -144,18 +144,18 @@ export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): 
     if (remaining <= 0) break;
     const plain = chapter.content
       .slice(0, 12_000)
-      .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
-      .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
-      .replace(/<br\\s*\\/?>/gi, "\\n")
-      .replace(/<\\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\\n")
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\n")
       .replace(/<[^>]*>/g, " ")
       .replace(/&nbsp;|&#160;/gi, " ")
       .replace(/&amp;/gi, "&")
       .replace(/&lt;/gi, "<")
       .replace(/&gt;/gi, ">")
-      .replace(/&quot;/gi, "\\\"")
+      .replace(/&quot;/gi, "\"")
       .replace(/&#39;|&apos;/gi, "'")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
     if (!plain) continue;
     const excerpt = plain.slice(0, Math.min(420, Math.max(0, remaining - 80)));
@@ -164,5 +164,5 @@ export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): 
     lines.push(line);
     remaining -= line.length + 1;
   }
-  return lines.join("\\n").slice(0, 14_000);
+  return lines.join("\n").slice(0, 14_000);
 }
