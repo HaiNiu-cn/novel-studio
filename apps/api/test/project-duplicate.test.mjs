@@ -85,7 +85,7 @@ test("rejects a source that disappears after the ownership lock query", async ()
 });
 
 test("truncates duplicate titles by Unicode code point without splitting surrogate pairs", async () => {
-  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [], outlineNodes: [], storyEntities: [], timelineEvents: [] };
+  const source = { title: "😀".repeat(120), description: null, genre: null, chapters: [], outlineNodes: [], storyEntities: [], timelineEvents: [], storyMemories: [] };
   const { service, calls } = makeService({ source });
   await service.duplicate("owner-1", "source-1");
   const title = calls.create.data.title;
