@@ -13,6 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+echo "Starting isolated recovery fixture..."
 "${compose[@]}" up -d postgres minio
 for attempt in $(seq 1 30); do
   if "${compose[@]}" exec -T postgres pg_isready -U restore_test -d restore_test >/dev/null 2>&1; then
@@ -29,7 +30,8 @@ done
   -c "CREATE TABLE restore_smoke (id INTEGER PRIMARY KEY, value TEXT NOT NULL); INSERT INTO restore_smoke VALUES (1, 'before');"
 "${compose[@]}" exec -T minio sh -c "printf 'before\\n' > /data/marker"
 
-COMPOSE_FILE="$COMPOSE_FILE" BACKUP_DIR="$BACKUP_DIR" bash scripts/backup-production.sh
+echo "Creating PostgreSQL and object-store backups..."
+timeout 120s env COMPOSE_FILE="$COMPOSE_FILE" BACKUP_DIR="$BACKUP_DIR" bash scripts/backup-production.sh
 db_backup="$(find "$BACKUP_DIR" -maxdepth 1 -name 'novel-studio-db-*.sql.gz' -print -quit)"
 minio_backup="$(find "$BACKUP_DIR" -maxdepth 1 -name 'novel-studio-minio-*.tar.gz' -print -quit)"
 [[ -n "$db_backup" && -n "$minio_backup" ]]
