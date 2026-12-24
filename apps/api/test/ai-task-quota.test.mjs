@@ -84,9 +84,11 @@ test("new idempotent submissions persist their key and enqueue once", async () =
   assert.equal(calls.outboxCreates.length, 1);
   assert.equal(result.deduplicated, false);
 });
-test("queue failure only marks the still-queued task failed", async () => {
+test("a task remains queued when Redis is unavailable because delivery is durable", async () => {
   const { service, calls } = makeCreateService({ queueResult: null });
-  await assert.rejects(() => service.create("owner-1", input), /AI 任务队列暂不可用/);
-  assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED" });
-  assert.equal(calls.updates[0].data.status, "FAILED");
+  const result = await service.create("owner-1", input);
+  assert.equal(result.status, "QUEUED");
+  assert.equal(calls.outboxCreates.length, 1);
+  assert.equal(calls.updates.length, 0);
+  assert.equal(calls.queue.length, 0);
 });
