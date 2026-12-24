@@ -129,6 +129,8 @@ model ModelConfig {
   provider        String   @default("openai-compatible")
   baseUrl         String
   model           String
+  inputPricePerMillion  Decimal? @db.Decimal(12, 6)
+  outputPricePerMillion Decimal? @db.Decimal(12, 6)
   encryptedApiKey String   @db.Text
   isDefault       Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -154,6 +156,9 @@ model AITask {
   completionTokens Int?
   totalTokens Int?
   latencyMs   Int?
+  inputPricePerMillion  Decimal? @db.Decimal(12, 6)
+  outputPricePerMillion Decimal? @db.Decimal(12, 6)
+  estimatedCostUsd      Decimal? @db.Decimal(14, 8)
   input       Json
   output      Json?
   retryCount  Int          @default(0)
