@@ -68,6 +68,27 @@ export class StoryBibleService {
     });
   }
 
+  async reorderOutline(ownerId: string, projectId: string, nodeId: string, direction: "UP" | "DOWN") {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const current = await tx.outlineNode.findFirst({ where: { id: nodeId, projectId } });
+      if (!current) throw new NotFoundException("大纲节点不存在");
+      const siblings = await tx.outlineNode.findMany({
+        where: { projectId, parentId: current.parentId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, sortOrder: true },
+      });
+      const index = siblings.findIndex((item) => item.id === nodeId);
+      const neighbor = siblings[index + (direction === "UP" ? -1 : 1)];
+      if (!neighbor) return { moved: false, id: nodeId, sortOrder: current.sortOrder };
+      // A temporary value prevents collisions if a future schema adds a sibling-order constraint.
+      const temporaryOrder = Math.max(...siblings.map((item) => item.sortOrder), 0) + 1;
+      await tx.outlineNode.update({ where: { id: current.id }, data: { sortOrder: temporaryOrder } });
+      await tx.outlineNode.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
+      const moved = await tx.outlineNode.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
+      return { moved: true, id: moved.id, sortOrder: moved.sortOrder };
+    });
+  }
   async deleteOutline(ownerId: string, projectId: string, nodeId: string) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProject(tx, ownerId, projectId);
