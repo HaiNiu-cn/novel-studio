@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } fro
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
 import { CreateOutlineNodeDto, ReorderOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
+import { CreateCharacterStateDto, UpdateCharacterStateDto } from "./dto/character-state.dto";
 import { StoryBibleService } from "./story-bible.service";
 
 @UseGuards(AuthGuard)
@@ -47,6 +48,26 @@ export class StoryBibleController {
   @Patch("story-bible/:entityId")
   updateEntity(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string, @Body() body: UpdateStoryEntityDto) {
     return this.storyBible.updateEntity(req.user.sub, projectId, entityId, body);
+  }
+
+  @Get("story-bible/:entityId/states")
+  listCharacterStates(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string) {
+    return this.storyBible.listCharacterStates(req.user.sub, projectId, entityId);
+  }
+
+  @Post("story-bible/:entityId/states")
+  createCharacterState(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string, @Body() body: CreateCharacterStateDto) {
+    return this.storyBible.createCharacterState(req.user.sub, projectId, entityId, body);
+  }
+
+  @Patch("story-bible/:entityId/states/:stateId")
+  updateCharacterState(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string, @Param("stateId") stateId: string, @Body() body: UpdateCharacterStateDto) {
+    return this.storyBible.updateCharacterState(req.user.sub, projectId, entityId, stateId, body);
+  }
+
+  @Delete("story-bible/:entityId/states/:stateId")
+  deleteCharacterState(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("entityId") entityId: string, @Param("stateId") stateId: string) {
+    return this.storyBible.deleteCharacterState(req.user.sub, projectId, entityId, stateId);
   }
 
   @Delete("story-bible/:entityId")
