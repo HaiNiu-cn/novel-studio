@@ -140,7 +140,7 @@ export class ModelsService {
       }
       return tx.modelConfig.create({
         data: { ownerId, name: input.name.trim(), provider: input.provider ?? "openai-compatible", baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey), isDefault: input.isDefault ?? false },
-        select: { id: true, name: true, provider: true, baseUrl: true, model: true, isDefault: true, createdAt: true, updatedAt: true },
+        select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
   }
