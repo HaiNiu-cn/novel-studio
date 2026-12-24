@@ -201,7 +201,7 @@ export class ProjectsService {
           nodeIds.set(node.id, created.id);
         }
       }
-      return this.get(ownerId, project.id);
+      return tx.project.findUnique({ where: { id: project.id }, select: projectSummary });
     });
   }
 
