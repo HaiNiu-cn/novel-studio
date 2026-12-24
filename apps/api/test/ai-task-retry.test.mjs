@@ -24,7 +24,7 @@ test("retry atomically transitions only failed or cancelled owner tasks and re-e
   const { service, calls } = makeService();
   const result = await service.retry("owner-1", "task-1");
   assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", retryCount: { lt: 3 }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] });
-  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } });
+  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } });
   assert.equal(Object.hasOwn(calls.updates[0].data, "output"), false);
   assert.equal(calls.queue.length, 1);
   assert.deepEqual(JSON.parse(calls.queue[0][4]), { taskId: "task-1" });
@@ -48,6 +48,7 @@ test("queue failure returns the retried task to FAILED", async () => {
   await assert.rejects(() => service.retry("owner-1", "task-1"), /AI 任务队列暂不可用/);
   assert.deepEqual(calls.updates[1].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED", retryCount: 1 });
   assert.equal(calls.updates[1].data.status, "FAILED");
+  assert.equal(calls.updates[1].data.phase, "重试队列失败");
   assert.deepEqual(calls.updates[1].data.retryCount, { decrement: 1 });
 });
 
