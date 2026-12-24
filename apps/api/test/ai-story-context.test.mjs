@@ -40,6 +40,7 @@ test("story context is bounded even when a project has excessive reference data"
 
 test("AI task creation injects only the selected owner's project story reference data", async () => {
   let created;
+  let memoryQuery;
   const tx = {
     $queryRaw: async () => [{ id: "owner-1" }],
     project: { findFirst: async (args) => { assert.deepEqual(args.where, { id: "project-1", ownerId: "owner-1", status: { not: "DELETED" } }); return { id: "project-1" }; } },
@@ -51,7 +52,10 @@ test("AI task creation injects only the selected owner's project story reference
     outlineNode: { findMany: async () => [{ id: "root", parentId: null, title: "第一幕", summary: "主角登场", sortOrder: 0 }] },
     storyEntity: { findMany: async () => [{ type: "CHARACTER", name: "林澈", description: "主角", details: "", sortOrder: 0 }] },
     timelineEvent: { findMany: async () => [{ storyDate: "帝国历 302 年", title: "雾港案", summary: "主线开始", sortOrder: 0 }] },
-    storyMemory: { findMany: async () => [{ type: "FORESHADOWING", status: "ACTIVE", title: "钟楼三声", content: "第三幕回收", sortOrder: 0 }] },
+    storyMemory: { findMany: async (args) => {
+      memoryQuery = args;
+      return [{ type: "FORESHADOWING", status: "ACTIVE", title: "钟楼三声", content: "第三幕回收", sortOrder: 0, updatedAt: new Date(), chapter: { title: "第七章" } }];
+    } },
     chapter: { findMany: async () => [] },
   };
   const service = Object.create(AiTasksService.prototype);
@@ -66,6 +70,9 @@ test("AI task creation injects only the selected owner's project story reference
   assert.match(created.input.context, /雾港案/);
   assert.match(created.input.context, /钟楼三声/);
   assert.match(created.input.context, /第三幕回收/);
+  assert.match(created.input.context, /关联章节：第七章/);
+  assert.deepEqual(memoryQuery.orderBy, [{ updatedAt: "desc" }, { createdAt: "desc" }]);
+  assert.deepEqual(memoryQuery.select.chapter, { select: { title: true } });
   assert.match(created.input.context, /当前章节正文/);
 });
 
@@ -284,4 +291,48 @@ test("project story context includes character states with chapter references", 
   });
   assert.match(context, /左臂骨折/);
   assert.match(context, /第七章/);
+});
+
+
+test("long-term memories retain chapter provenance and outrank unrelated reference sections", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: Array.from({ length: 60 }, (_, index) => ({
+      id: String(index), parentId: null, title: "大纲节点" + index, summary: "大量背景设定".repeat(80), sortOrder: index,
+    })),
+    storyEntities: [], timelineEvents: [],
+    relevanceQuery: "雾港钟楼暗号",
+    storyMemories: [{
+      type: "FORESHADOWING", status: "ACTIVE", title: "钟楼暗号",
+      content: "雾港钟楼每晚敲三声", sortOrder: 1,
+      updatedAt: new Date(), chapter: { title: "第九十章" },
+    }],
+  });
+  assert.ok(context.indexOf("【故事记忆与伏笔") < context.indexOf("【故事大纲】"));
+  assert.match(context, /钟楼暗号/);
+  assert.match(context, /关联章节：第九十章/);
+  assert.ok(context.length <= 12_000 + 300);
+});
+
+test("memory ranking weights matching titles above incidental body matches", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: [], storyEntities: [], timelineEvents: [],
+    relevanceQuery: "雾港钟楼暗号",
+    storyMemories: [
+      { type: "MEMORY", status: "ACTIVE", title: "北境军粮", content: "雾港的旧账本里提到钟楼暗号，但并非本线索", sortOrder: 0 },
+      { type: "FORESHADOWING", status: "ACTIVE", title: "雾港钟楼暗号", content: "第三幕回收", sortOrder: 1 },
+    ],
+  });
+  assert.ok(context.indexOf("雾港钟楼暗号") < context.indexOf("北境军粮"));
+});
+
+test("invalid memory timestamps do not poison relevance ordering", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: [], storyEntities: [], timelineEvents: [],
+    relevanceQuery: "失踪的钥匙",
+    storyMemories: [
+      { type: "MEMORY", status: "ACTIVE", title: "失踪的钥匙", content: "门锁线索", sortOrder: 1, updatedAt: "invalid-date" },
+      { type: "MEMORY", status: "ACTIVE", title: "旧地图", content: "航线", sortOrder: 0, updatedAt: new Date() },
+    ],
+  });
+  assert.ok(context.indexOf("失踪的钥匙") < context.indexOf("旧地图"));
 });
