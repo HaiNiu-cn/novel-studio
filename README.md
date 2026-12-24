@@ -36,10 +36,10 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 - User-scoped project, chapter, outline, and story-bible APIs; Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
 - Encrypted model configuration using AES-256-GCM.
 - Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, authenticated cancellation, explicit retry, per-user concurrency/hourly quotas, an AI task history center with prompt/context/result inspection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
-- Python worker for OpenAI-compatible non-streaming chat completions.
+- Python worker for OpenAI-compatible non-streaming chat completions, safe bounded provider retries, and evidence-oriented chapter consistency reviews.\n- Optional user-configured input/output token prices, per-task price snapshots, and estimated USD cost reporting.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 
-Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, persistent novel memory, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+Refresh-token rotation, account recovery, email verification, task cancellation, per-user usage quotas, billing, audit events, advanced provenance-aware story-memory retrieval, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
 
 ## AI model setup
 
