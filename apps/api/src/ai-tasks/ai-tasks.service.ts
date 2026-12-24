@@ -194,11 +194,11 @@ export class AiTasksService implements OnModuleDestroy {
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
