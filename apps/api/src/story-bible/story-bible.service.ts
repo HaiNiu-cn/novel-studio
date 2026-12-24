@@ -82,7 +82,7 @@ export class StoryBibleService {
       const neighbor = siblings[index + (direction === "UP" ? -1 : 1)];
       if (!neighbor) return { moved: false, id: nodeId, sortOrder: current.sortOrder };
       // A temporary value prevents collisions if a future schema adds a sibling-order constraint.
-      const temporaryOrder = Math.max(...siblings.map((item) => item.sortOrder), 0) + 1;
+      const temporaryOrder = siblings.reduce((maximum, item) => Math.max(maximum, item.sortOrder), 0) + 1;
       await tx.outlineNode.update({ where: { id: current.id }, data: { sortOrder: temporaryOrder } });
       await tx.outlineNode.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
       const moved = await tx.outlineNode.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
