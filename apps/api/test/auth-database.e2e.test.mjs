@@ -47,6 +47,7 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
       body: JSON.stringify({ email, password, displayName: "E2E Writer" }),
     });
     assert.equal(registration.status, 201);
+    console.log("[auth-db-e2e] registration passed");
     const registered = await registration.json();
     assert.equal(typeof registered.accessToken, "string");
     assert.equal(typeof registered.refreshToken, "string");
@@ -56,6 +57,7 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
       body: JSON.stringify({ email, password }),
     });
     assert.equal(login.status, 201);
+    console.log("[auth-db-e2e] login passed");
     const loggedIn = await login.json();
     assert.equal(typeof loggedIn.refreshToken, "string");
 
@@ -64,6 +66,7 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
       body: JSON.stringify({ refreshToken: registered.refreshToken }),
     });
     assert.equal(firstRefresh.status, 201);
+    console.log("[auth-db-e2e] refresh rotation passed");
     const rotated = await firstRefresh.json();
     assert.notEqual(rotated.refreshToken, registered.refreshToken);
 
@@ -72,23 +75,27 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
       body: JSON.stringify({ refreshToken: registered.refreshToken }),
     });
     assert.equal(replay.status, 409);
+    console.log("[auth-db-e2e] refresh replay rejected");
 
     const sessions = await request("/api/auth/sessions", {
       headers: { Authorization: `Bearer ${rotated.accessToken}` },
     });
     assert.equal(sessions.status, 200);
     assert.equal((await sessions.json()).length, 2);
+    console.log("[auth-db-e2e] session listing passed");
 
     const logout = await request("/api/auth/logout", {
       method: "POST", headers: { Authorization: `Bearer ${rotated.accessToken}` },
     });
     assert.equal(logout.status, 201);
     assert.equal((await logout.json()).success, true);
+    console.log("[auth-db-e2e] logout passed");
 
     const revoked = await request("/api/auth/sessions", {
       headers: { Authorization: `Bearer ${rotated.accessToken}` },
     });
     assert.equal(revoked.status, 401);
+    console.log("[auth-db-e2e] revoked session rejected");
   } finally {
     if (prisma) {
       await prisma.user.deleteMany({ where: { email } }).catch(() => undefined);
