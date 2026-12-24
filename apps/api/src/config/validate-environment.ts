@@ -83,6 +83,17 @@ export function validateProductionEnvironment(): void {
     }
   }
 
+  const auditRetentionDays = process.env.AUDIT_LOG_RETENTION_DAYS;
+  if (auditRetentionDays !== undefined) {
+    const retention = Number(auditRetentionDays);
+    if (!/^\d+$/.test(auditRetentionDays) || !Number.isSafeInteger(retention) || retention < 30 || retention > 3650) {
+      throw new Error("AUDIT_LOG_RETENTION_DAYS must be an integer between 30 and 3650");
+    }
+  }
+
+  const securityAlertWebhook = process.env.SECURITY_ALERT_WEBHOOK_URL?.trim();
+  if (securityAlertWebhook) validateUrl("SECURITY_ALERT_WEBHOOK_URL", securityAlertWebhook, ["https:"]);
+
   const rawPort = process.env.API_PORT?.trim() || "4000";
   const port = Number(rawPort);
   if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {

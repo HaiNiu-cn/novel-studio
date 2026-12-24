@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Optional, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
 import { hash, compare } from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
+import { SecurityAlertService } from "../security/security-alert.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
@@ -20,7 +21,11 @@ function hashRefreshToken(token: string): string {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    @Optional() private readonly securityAlerts?: SecurityAlertService,
+  ) {}
 
   async register(input: RegisterDto, metadata: SessionMetadata = {}) {
     if (Buffer.byteLength(input.password, "utf8") > 72) {
@@ -51,7 +56,13 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
     const passwordHash = user?.passwordHash ?? await DUMMY_PASSWORD_HASH;
     const passwordMatches = await compare(input.password, passwordHash);
-    if (!user || !passwordMatches) throw new UnauthorizedException("邮箱或密码错误");
+    if (!user || !passwordMatches) {
+      void this.securityAlerts?.emit("AUTH_LOGIN_FAILED", {
+        ipAddress: metadata.ipAddress ?? null,
+        emailFingerprint: createHash("sha256").update(email).digest("hex").slice(0, 16),
+      }, false);
+      throw new UnauthorizedException("邮箱或密码错误");
+    }
     return this.issueToken({
       id: user.id, email: user.email, displayName: user.displayName,
       tokenVersion: user.tokenVersion, createdAt: user.createdAt,
@@ -148,6 +159,10 @@ export class AuthService {
           this.prisma.session.updateMany({ where: { familyId: session.familyId, revokedAt: null }, data: { revokedAt: now } }),
           this.prisma.user.updateMany({ where: { id: session.userId }, data: { tokenVersion: { increment: 1 } } }),
         ]);
+        void this.securityAlerts?.emit("AUTH_REFRESH_TOKEN_REUSE", {
+          userId: session.userId,
+          ipAddress: metadata.ipAddress ?? null,
+        });
       } else {
         await this.prisma.session.updateMany({ where: { id: session.id, revokedAt: null }, data: { revokedAt: now } });
       }

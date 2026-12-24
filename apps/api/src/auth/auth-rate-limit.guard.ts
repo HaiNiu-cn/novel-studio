@@ -1,7 +1,8 @@
-import { CanActivate, ExecutionContext, Injectable, OnModuleDestroy, ServiceUnavailableException, HttpException, HttpStatus } from "@nestjs/common";
+import { CanActivate, ExecutionContext, Injectable, OnModuleDestroy, Optional, ServiceUnavailableException, HttpException, HttpStatus } from "@nestjs/common";
 import { createHmac } from "node:crypto";
 import Redis from "ioredis";
 import type { Request } from "express";
+import { SecurityAlertService } from "../security/security-alert.service";
 
 const INCREMENT_WITH_TTL = `
 local counts = {}
@@ -17,6 +18,8 @@ return counts
 
 @Injectable()
 export class AuthRateLimitGuard implements CanActivate, OnModuleDestroy {
+  constructor(@Optional() private readonly securityAlerts?: SecurityAlertService) {}
+
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", {
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
@@ -53,6 +56,13 @@ export class AuthRateLimitGuard implements CanActivate, OnModuleDestroy {
       throw new ServiceUnavailableException("认证服务暂不可用，请稍后重试");
     }
 
+    if (counts[0] === ipLimit + 1 || (counts.length > 1 && counts[1] === identityLimit + 1)) {
+      void this.securityAlerts?.emit("AUTH_RATE_LIMIT_EXCEEDED", {
+        route,
+        ipAddress: ip,
+        identityFingerprint: identity ? digest(identity).slice(0, 16) : null,
+      });
+    }
     if (counts[0] > ipLimit || (counts.length > 1 && counts[1] > identityLimit)) {
       throw new HttpException("请求过于频繁，请稍后重试", HttpStatus.TOO_MANY_REQUESTS);
     }
