@@ -32,7 +32,7 @@ function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
       deleteMany: async (args) => { calls.stateDeletes.push(args); return { count: 1 }; },
     },
     storyMemory: {
-      findFirst: async () => null,
+      findFirst: async ({ where }) => where.id === "memory-1" ? { id: "memory-1" } : null,
       create: async ({ data }) => { calls.memoryCreates.push(data); return { id: "memory-new", ...data }; },
       update: async ({ where, data }) => { calls.memoryUpdates.push({ where, data }); return { id: where.id, ...data }; },
       deleteMany: async (args) => { calls.memoryDeletes.push(args); return { count: 1 }; },
