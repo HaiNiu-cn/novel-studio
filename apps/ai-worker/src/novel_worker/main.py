@@ -78,7 +78,7 @@ async def report_progress(task_id: str, progress: int, phase: str) -> dict:
             response.raise_for_status()
             data = response.json()
             return data if isinstance(data, dict) else {}
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, RuntimeError) as exc:
         logger.warning("Unable to report AI task %s progress (%s)", task_id, type(exc).__name__)
         return {}
 async def fetch_task_payload(task_id: str) -> TaskPayload:
