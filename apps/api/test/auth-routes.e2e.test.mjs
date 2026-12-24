@@ -37,7 +37,13 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
       },
       { provide: AuthRateLimitGuard, useValue: { canActivate: () => true } },
     ],
-  });\n  builder.overrideGuard(AuthGuard).useValue({ canActivate: (context) => {\n    context.switchToHttp().getRequest().user = { sub: "user-1", email: "writer@example.com" };\n    return true;\n  } });\n  builder.overrideGuard(AuthRateLimitGuard).useValue({ canActivate: () => true });\n  const moduleRef = await builder.compile();
+  });
+  builder.overrideGuard(AuthGuard).useValue({ canActivate: (context) => {
+    context.switchToHttp().getRequest().user = { sub: "user-1", email: "writer@example.com" };
+    return true;
+  } });
+  builder.overrideGuard(AuthRateLimitGuard).useValue({ canActivate: () => true });
+  const moduleRef = await builder.compile();
 
   console.log("[auth-routes-e2e] test module compiled");
   const app = moduleRef.createNestApplication();
