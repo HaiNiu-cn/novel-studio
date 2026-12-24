@@ -14,7 +14,7 @@ export class BillingService {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const [usage, reservations, taskCount, subscription] = await Promise.all([
       this.prisma.aITask.aggregate({
-        where: { ownerId, createdAt: { gte: monthStart } },
+        where: { ownerId, status: "COMPLETED", completedAt: { gte: monthStart } },
         _sum: { totalTokens: true },
       }),
       this.prisma.aITask.aggregate({
