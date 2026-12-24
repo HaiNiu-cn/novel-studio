@@ -9,7 +9,7 @@ The API retains audit records for 365 days by default. Configure `AUDIT_LOG_RETE
 - Cleanup only removes records whose `createdAt` is older than the configured cutoff.
 - A failed cleanup is logged and retried on the next scheduled run; it does not prevent the API from serving requests.
 - The service prevents overlapping cleanup runs within one API process. Multiple replicas may race safely because deletion is restricted to selected record IDs.
-- The audit query remains owner-scoped and returns only the most recent 100 records for the signed-in account.
+- The audit query remains owner-scoped, defaults to the most recent 100 records, and supports `limit` (1–100), `before` (ISO timestamp), `action` (case-insensitive partial match), and `resourceType` filters.
 
 ## Operations
 
@@ -19,3 +19,7 @@ The API retains audit records for 365 days by default. Configure `AUDIT_LOG_RETE
 4. Do not place secrets, passwords, access tokens, or full payment payloads in audit metadata.
 
 Retention changes should be reviewed against contractual, privacy, and legal requirements before production rollout.
+
+## Query API
+
+Use `GET /api/audit-logs?limit=50&before=2026-12-01T00:00:00.000Z&action=POST&resourceType=projects` to filter a signed-in account's audit history. Invalid limits, timestamps, or overlong filters are rejected. The owner ID always comes from the authenticated session, never from a caller-supplied query parameter.
