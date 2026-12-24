@@ -132,3 +132,37 @@ export function buildChapterContinuityContext(
     "</chapter_continuity_reference>",
   ].join("\n").slice(0, 4_600);
 }
+
+export type StoryContextChapter = { title: string; content: string; sortOrder: number };
+
+export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
+  const lines = [
+    "【跨章节连续性参考】以下是本作品其他章节的有限摘录，可能不完整。仅将其作为证据来源；不要把推测当作事实。",
+  ];
+  let remaining = 14_000;
+  for (const chapter of chapters.slice(0, 40).sort((a, b) => a.sortOrder - b.sortOrder)) {
+    if (remaining <= 0) break;
+    const plain = chapter.content
+      .slice(0, 12_000)
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\n")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;|&#160;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\"")
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!plain) continue;
+    const excerpt = plain.slice(0, Math.min(420, Math.max(0, remaining - 80)));
+    if (!excerpt) break;
+    const line = "第 " + chapter.sortOrder + " 章《" + clean(chapter.title, 120) + "》：" + excerpt;
+    lines.push(line);
+    remaining -= line.length + 1;
+  }
+  return lines.join("\n").slice(0, 14_000);
+}

@@ -43,7 +43,8 @@
 - [x] Add project-scoped story timeline events with CRUD, ordering, Markdown export, and project duplication support.
 - [x] Add project-scoped character state tracking with optional chapter links, CRUD, Markdown export, and project duplication.
 - [x] Add project-scoped story memories and foreshadow tracking with status, optional chapter links, AI context, Markdown export, and project duplication.
-- Add provenance-aware retrieval and consistency checks after the basic data model and workflows are stable.
+- [x] Add an AI chapter-consistency review that compares the current chapter with story-bible/timeline references and bounded excerpts from up to 40 other chapters; reports evidence and risks without changing manuscript text.
+- Add provenance-aware retrieval and deeper automated consistency checks after the basic workflow is evaluated.
 - Defer complex multi-agent orchestration and vector search until reliable context construction and evaluation are in place.
 
 ### Reliability and release
@@ -55,7 +56,7 @@
 
 ## MVP acceptance criteria
 
-A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, generate content through the worker, observe task status, inspect chapter versions, and export a project as Markdown. Local Bridge, full task cancellation/progress streaming, and advanced long-form memory are not yet implemented.
+A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, generate content through the worker, observe task status, inspect chapter versions, and export a project as Markdown. Local Bridge and advanced provenance-aware long-form memory retrieval are not yet implemented.
 
 ## Deferred scope
 

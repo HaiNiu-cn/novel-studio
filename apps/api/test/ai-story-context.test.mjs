@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
-const { buildProjectStoryContext } = require("../dist/ai-tasks/story-context.js");
+const { buildProjectStoryContext, buildConsistencyReviewContext } = require("../dist/ai-tasks/story-context.js");
 
 test("story context preserves outline hierarchy, entity types, and timeline order", () => {
   const context = buildProjectStoryContext({
@@ -181,4 +181,59 @@ test("story context includes unresolved and resolved foreshadowing with safe bou
   assert.match(context, /&lt;\/story_reference_data&gt;/);
   assert.equal((context.match(/<story_reference_data>/g) ?? []).length, 1);
   assert.equal((context.match(/<\/story_reference_data>/g) ?? []).length, 1);
+});
+
+test("consistency review context sanitizes markup, orders chapters, and stays bounded", () => {
+  const chapters = [
+    { title: "第二章", sortOrder: 2, content: "<p>她的眼睛仍然是蓝色。</p><script>alert(1)</script>" },
+    { title: "第一章", sortOrder: 1, content: "<p>她有一双蓝眼睛。</p>" },
+  ];
+  const result = buildConsistencyReviewContext(chapters);
+  assert.ok(result.indexOf("第一章") < result.indexOf("第二章"));
+  assert.match(result, /她有一双蓝眼睛/);
+  assert.match(result, /她的眼睛仍然是蓝色/);
+  assert.equal(result.includes("alert(1)"), false);
+  assert.ok(result.length <= 14_000);
+});
+
+test("consistency task creation includes bounded excerpts from other chapters", async () => {
+  let created;
+  let queued = false;
+  const tx = {
+    $queryRaw: async () => [{ id: "owner-1" }],
+    project: { findFirst: async () => ({ id: "project-1" }) },
+    aITask: {
+      count: async () => 0,
+      create: async (args) => { created = args.data; return { id: "task-consistency", type: args.data.type, status: "QUEUED", createdAt: new Date(), retryCount: 0 }; },
+    },
+    outlineNode: { findMany: async () => [] },
+    storyEntity: { findMany: async () => [] },
+    timelineEvent: { findMany: async () => [] },
+    storyMemory: { findMany: async () => [] },
+    chapter: {
+      findFirst: async () => ({ title: "当前章", sortOrder: 2 }),
+      findMany: async (args) => {
+        assert.equal(args.where.id.not, "chapter-current");
+        return [{ title: "第一章", sortOrder: 1, content: "<p>主角左眼有一道疤。</p>" }];
+      },
+    },
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.models = { getForTask: async () => ({ id: "model-1", inputPricePerMillion: null, outputPricePerMillion: null }) };
+  service.prisma = {
+    $transaction: async (callback) => callback(tx),
+    aITask: { updateMany: async () => ({ count: 1 }) },
+  };
+  service.redis = { eval: async () => { queued = true; return "stream-entry-1"; } };
+  await service.create("owner-1", {
+    type: "CONSISTENCY_CHECK",
+    prompt: "Find continuity contradictions.",
+    context: "当前章：主角右眼有一道疤。",
+    projectId: "project-1",
+    chapterId: "chapter-current",
+  });
+  assert.equal(queued, true);
+  assert.match(created.input.context, /第一章/);
+  assert.match(created.input.context, /主角左眼有一道疤/);
+  assert.match(created.input.context, /主角右眼有一道疤/);
 });
