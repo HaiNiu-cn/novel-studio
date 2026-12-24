@@ -5,8 +5,8 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
-function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }] } = {}) {
-  const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [] };
+function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0" } = {}) {
+  const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [], updates: [] };
   const tx = {
     $queryRaw: async (strings, ...values) => {
       calls.locks.push({ sql: strings.join("?"), values });
@@ -16,13 +16,14 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
       create: async (args) => { calls.creates.push(args); return { id: "task-1", ...args.data, retryCount: 0 }; },
+      updateMany: async (args) => { calls.updates.push(args); return { count: 1 }; },
     },
   };
   const prisma = { $transaction: async (callback) => callback(tx) };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.models = { getForTask: async () => ({ id: "model-1" }) };
-  service.redis = { eval: async (...args) => { calls.queue.push(args); return "1-0"; } };
+  service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
   return { service, calls };
 }
 
@@ -53,4 +54,11 @@ test("AI task creation locks owner and project, checks quotas, then enqueues", a
   assert.equal(calls.creates[0].data.status, "QUEUED");
   assert.equal(calls.queue.length, 1);
   assert.equal(result.id, "task-1");
+});
+
+test("queue failure only marks the still-queued task failed", async () => {
+  const { service, calls } = makeCreateService({ queueResult: null });
+  await assert.rejects(() => service.create("owner-1", input), /AI 任务队列暂不可用/);
+  assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED" });
+  assert.equal(calls.updates[0].data.status, "FAILED");
 });
