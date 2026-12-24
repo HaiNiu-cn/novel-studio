@@ -17,7 +17,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY apps/api/package.json ./package.json
 RUN npm install --omit=dev \
-    && npm install --no-save prisma@6.3.1 \
+    && npm install --no-save prisma@6.19.3 @prisma/client@6.19.3 \
     && npm cache clean --force
 COPY --from=build /workspace/apps/api/dist ./dist
 COPY --from=build /workspace/database ./database
