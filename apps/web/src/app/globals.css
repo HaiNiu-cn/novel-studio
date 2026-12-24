@@ -280,3 +280,12 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .story-entity-tools .quiet { margin-left: auto; font-size: 11px; }
 .story-entity-card > .text-button { margin-top: 7px; }
 @media (max-width: 560px) { .story-entity-tools select { flex: 1 1 130px; } .story-entity-tools .quiet { margin-left: 0; } }
+
+
+/* Chapter ordering controls */
+.chapter-nav-row { display: flex; align-items: center; gap: 3px; margin: 2px 0; }
+.chapter-nav-row .chapter-nav { min-width: 0; flex: 1; }
+.chapter-order-actions { display: flex; gap: 2px; }
+.chapter-order-button { width: 23px; height: 25px; border: 0; border-radius: 5px; background: transparent; color: #81796e; cursor: pointer; font-size: 13px; }
+.chapter-order-button:hover:not(:disabled) { background: #e9e2d8; color: #292722; }
+.chapter-order-button:disabled { opacity: .25; cursor: not-allowed; }
