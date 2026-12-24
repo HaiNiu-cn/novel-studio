@@ -331,7 +331,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
                 <button className="primary-button compact" onClick={() => setSaveNow(true)} disabled={!dirty || saving}>{saving ? "保存中…" : "立即保存"}</button>}
             </div>
           </div>
-          <AiWritingTools projectId={projectId} context={plainText} />
+          <AiWritingTools projectId={projectId} chapterId={selected.id} context={plainText} />
           <section className="version-panel">
             <h3>历史版本</h3>
             {versions.length ? versions.map((version) => <div className="version-row" key={version.id}>

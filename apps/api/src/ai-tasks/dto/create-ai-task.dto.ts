@@ -14,5 +14,8 @@ export class CreateAiTaskDto {
   projectId?: string;
 
   @IsOptional() @IsString() @MaxLength(120)
+  chapterId?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
   modelConfigId?: string;
 }

@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
-import { buildProjectStoryContext } from "./story-context";
+import { buildChapterContinuityContext, buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
@@ -77,7 +77,22 @@ export class AiTasksService implements OnModuleDestroy {
         ]);
         storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents });
       }
-      const combinedContext = [storyContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 42_000);
+      let chapterContext = "";
+      if (input.chapterId) {
+        if (!input.projectId) throw new NotFoundException("章节不存在");
+        const currentChapter = await tx.chapter.findFirst({
+          where: { id: input.chapterId, projectId: input.projectId },
+          select: { title: true, sortOrder: true },
+        });
+        if (!currentChapter) throw new NotFoundException("章节不存在");
+        const previousChapter = await tx.chapter.findFirst({
+          where: { projectId: input.projectId, sortOrder: { lt: currentChapter.sortOrder } },
+          orderBy: { sortOrder: "desc" },
+          select: { title: true, content: true },
+        });
+        chapterContext = buildChapterContinuityContext(currentChapter.title, previousChapter);
+      }
+      const combinedContext = [storyContext, chapterContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 46_500);
       return tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
