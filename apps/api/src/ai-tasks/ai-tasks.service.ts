@@ -180,13 +180,69 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
-      await tx.aITaskOutbox.create({ data: { taskId: task.id } });
-      return { task, deduplicated: false };
+      const localExecution = model.provider === "ollama" || model.provider === "vllm";
+      if (!localExecution) await tx.aITaskOutbox.create({ data: { taskId: task.id } });
+      return { task, deduplicated: false, localExecution };
     });
     const { task } = outcome;
     if (outcome.deduplicated) return { ...task, deduplicated: true };
-    return { ...task, deduplicated: false };
+    return { ...task, deduplicated: false, ...(outcome.localExecution ? { localExecution: true } : {}) };
   }
+  async claimLocalTask(ownerId: string) {
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const task = await this.prisma.aITask.findFirst({
+        where: {
+          ownerId,
+          modelConfig: { is: { provider: { in: ["ollama", "vllm"] } } },
+          OR: [{ status: "QUEUED" }, { status: "RUNNING", startedAt: { lt: staleBefore } }],
+        },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, ownerId: true, modelConfigId: true, type: true, input: true },
+      });
+      if (!task?.modelConfigId) return null;
+      const claimed = await this.prisma.aITask.updateMany({
+        where: {
+          id: task.id, ownerId,
+          modelConfig: { is: { provider: { in: ["ollama", "vllm"] } } },
+          OR: [{ status: "QUEUED" }, { status: "RUNNING", startedAt: { lt: staleBefore } }],
+        },
+        data: { status: "RUNNING", startedAt: new Date(), phase: "Local Bridge 正在执行", error: null },
+      });
+      if (claimed.count !== 1) continue;
+      const input = task.input as { prompt?: unknown; context?: unknown };
+      if (typeof input.prompt !== "string" || !input.prompt.trim()) {
+        await this.workerUpdate(task.id, "FAILED", undefined, "AI 任务输入无效");
+        return null;
+      }
+      const model = await this.models.getForTask(ownerId, task.modelConfigId);
+      return {
+        taskId: task.id, type: task.type, prompt: input.prompt,
+        context: typeof input.context === "string" ? input.context : "",
+        model: { provider: model.provider, baseUrl: model.baseUrl, model: model.model, apiKey: model.apiKey },
+      };
+    }
+    return null;
+  }
+
+  async completeLocalTask(ownerId: string, taskId: string, output: unknown, error?: string) {
+    const task = await this.prisma.aITask.findFirst({
+      where: {
+        id: taskId, ownerId, status: "RUNNING",
+        modelConfig: { is: { provider: { in: ["ollama", "vllm"] } } },
+      },
+      select: { id: true },
+    });
+    if (!task) throw new NotFoundException("本地任务不存在或已结束");
+    if (error) return this.workerUpdate(taskId, "FAILED", undefined, error.slice(0, 1000));
+    if (!output || typeof output !== "object" || Array.isArray(output) ||
+        typeof (output as Record<string, unknown>).text !== "string" ||
+        !(output as Record<string, unknown>).text) {
+      throw new BadRequestException("Local Bridge 返回的生成结果无效");
+    }
+    return this.workerUpdate(taskId, "COMPLETED", output);
+  }
+
   async getWorkerPayload(id: string) {
     const task = await this.prisma.aITask.findFirst({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
@@ -245,9 +301,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
         data: { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
       });
-      const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true } });
+      const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true, modelConfig: { select: { provider: true } } } });
       if (!task) throw new NotFoundException("AI 任务不存在");
-      if (changed.count === 1) {
+      if (changed.count === 1 && task.modelConfig?.provider !== "ollama" && task.modelConfig?.provider !== "vllm") {
         await tx.aITaskOutbox.upsert({
           where: { taskId: task.id },
           create: { taskId: task.id },
