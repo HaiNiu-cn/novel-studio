@@ -138,3 +138,29 @@ test("older Stripe subscription events cannot overwrite newer provider state", a
   assert.equal(upsertCalls, 0);
   assert.equal(userUpdateCalls, 0);
 });
+
+
+test("successful invoice events recover past-due subscriptions", async () => {
+  const created = 1_800_000_300;
+  let subscriptionUpdate;
+  let userUpdate;
+  const service = new BillingService({
+    stripeWebhookEvent: createWebhookLedger(),
+    subscription: {
+      findUnique: async () => ({
+        userId: "user-1", planKey: "creator", status: "past_due",
+        providerUpdatedAt: new Date((created - 60) * 1000),
+      }),
+      updateMany: async (args) => { subscriptionUpdate = args; return { count: 1 }; },
+    },
+    user: { update: async (args) => { userUpdate = args; } },
+  }, { listPlans: () => [] });
+  await service.handleWebhookEvent({
+    id: "evt_invoice_paid_recovery",
+    created,
+    type: "invoice.payment_succeeded",
+    data: { object: { id: "in_1", subscription: "sub_1" } },
+  });
+  assert.equal(subscriptionUpdate.data.status, "active");
+  assert.deepEqual(userUpdate, { where: { id: "user-1" }, data: { planKey: "creator" } });
+});
