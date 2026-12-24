@@ -71,6 +71,7 @@ model User {
   aiTasks      AITask[]
   sessions     Session[]
   passwordResetTokens PasswordResetToken[]
+  auditLogs AuditLog[]
 }
 
 
@@ -100,6 +101,23 @@ model PasswordResetToken {
   usedAt    DateTime?
   createdAt DateTime @default(now())
   @@index([userId, usedAt, expiresAt])
+}
+
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String   @db.VarChar(160)
+  resourceType String?  @db.VarChar(80)
+  resourceId   String?  @db.VarChar(160)
+  statusCode   Int
+  ipAddress    String?  @db.VarChar(64)
+  userAgent    String?  @db.VarChar(500)
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([resourceType, resourceId, createdAt])
 }
 
 model Project {
