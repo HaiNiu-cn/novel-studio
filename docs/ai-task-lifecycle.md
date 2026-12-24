@@ -61,3 +61,8 @@ The authenticated `GET /api/ai-tasks/usage` endpoint aggregates task count, prom
 ## Worker lock lease renewal
 
 A worker acquires each task lock with a unique token and a bounded Redis TTL. While processing, it renews the lease periodically with a compare-and-expire Lua script; a worker can extend only the lock whose value still matches its token. This prevents a long model request from silently outliving the original lease and allowing another consumer to start the same task. Lock release remains compare-and-delete, so a stale worker cannot delete a newer worker's lease. If renewal reports that ownership has changed, the heartbeat fails rather than extending another worker's lock.
+## Idempotent task submission
+
+The authenticated task creation endpoint accepts an optional `idempotencyKey` (16–128 URL-safe characters). Keys are unique per owner and persist with the task. Repeating a request with the same owner/key returns the original task and does not consume quota, create a second database record, or enqueue a duplicate message. The web writing assistant reuses its key when the same submission is retried after an ambiguous network failure, and creates a new key when the task input changes or a previous submission has been acknowledged.
+
+The key is not a content hash and does not deduplicate intentionally separate submissions. Clients should generate a fresh unpredictable key for each new user intent and retain it only while retrying that same request.

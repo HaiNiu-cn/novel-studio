@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 
 export class CreateAiTaskDto {
   @IsIn(["CONTINUE", "EXPAND", "REWRITE", "POLISH", "OUTLINE", "CHARACTER", "WORLD_BUILD", "CONSISTENCY_CHECK"])
@@ -18,4 +18,7 @@ export class CreateAiTaskDto {
 
   @IsOptional() @IsString() @MaxLength(120)
   modelConfigId?: string;
+
+  @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]{16,128}$/)
+  idempotencyKey?: string;
 }

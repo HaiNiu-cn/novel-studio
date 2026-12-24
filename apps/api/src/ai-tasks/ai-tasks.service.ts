@@ -35,10 +35,17 @@ export class AiTasksService implements OnModuleDestroy {
   }
 
   async create(ownerId: string, input: CreateAiTaskDto) {
-    const model = await this.models.getForTask(ownerId, input.modelConfigId);
-    const task = await this.prisma.$transaction(async (tx) => {
-      // Serialize quota checks and task creation for this owner.
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      // Serialize idempotency checks, quota checks, and task creation for this owner.
       await this.lockOwner(tx, ownerId);
+      if (input.idempotencyKey) {
+        const existingTask = await tx.aITask.findFirst({
+          where: { ownerId, idempotencyKey: input.idempotencyKey },
+          select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
+        });
+        if (existingTask) return { task: existingTask, deduplicated: true };
+      }
+      const model = await this.models.getForTask(ownerId, input.modelConfigId);
       if (input.projectId) {
         const project = await tx.project.findFirst({ where: { id: input.projectId, ownerId, status: { not: "DELETED" } }, select: { id: true } });
         if (!project) throw new NotFoundException("作品不存在");
@@ -113,11 +120,14 @@ export class AiTasksService implements OnModuleDestroy {
       }
       const userContext = input.type === "CONSISTENCY_CHECK" ? (input.context ?? "").slice(0, 18_000) : (input.context ?? "");
       const combinedContext = [storyContext, chapterContext, userContext].filter(Boolean).join("\n\n").slice(0, 46_500);
-      return tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
+      const task = await tx.aITask.create({
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
+      return { task, deduplicated: false };
     });
+    const { task } = outcome;
+    if (outcome.deduplicated) return { ...task, deduplicated: true };
     try {
       // Queue messages contain only an opaque task ID. Provider credentials and
       // manuscript context are fetched over the authenticated internal API.
@@ -133,7 +143,7 @@ export class AiTasksService implements OnModuleDestroy {
       await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", phase: "队列失败", error: "任务队列暂不可用", completedAt: new Date() } });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
-    return task;
+    return { ...task, deduplicated: false };
   }
   async getWorkerPayload(id: string) {
     const task = await this.prisma.aITask.findFirst({

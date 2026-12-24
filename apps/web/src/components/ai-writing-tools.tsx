@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Task = { id: string; status: string; startedAt?: string | null; retryCount?: number; output?: { text?: string } | null; error?: string | null };
 const activeStatuses = new Set(["QUEUED", "RUNNING"]);
@@ -15,6 +15,7 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
+  const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   async function pollTask(taskId: string) {
     for (let attempt = 0; attempt < 90; attempt++) {
@@ -37,12 +38,17 @@ export function AiWritingTools({ projectId, chapterId, context }: { projectId: s
     setBusy(true); setError(""); setTask(null);
     try {
       const prompt = instruction.trim() || (type === "CONTINUE" ? "请接着当前章节继续写作，保持人物、叙事视角和语言风格一致。" : type === "POLISH" ? "请润色当前章节，提升语言流畅度和表现力，保持原有情节与事实。" : type === "EXPAND" ? "请扩写当前章节，补充必要的细节、动作和环境描写。" : "请检查当前章节与本作品设定、时间线及其他章节之间的一致性。列出明确矛盾、潜在风险、引用证据和建议，不要改写正文。");
+      const fingerprint = JSON.stringify({ type, prompt, context, projectId, chapterId });
+      if (!submissionRef.current || submissionRef.current.fingerprint !== fingerprint) {
+        submissionRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const response = await fetch("/api/ai-tasks", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, prompt, context, projectId, chapterId }),
+        body: JSON.stringify({ type, prompt, context, projectId, chapterId, idempotencyKey: submissionRef.current.key }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "AI 任务提交失败");
+      submissionRef.current = null;
       setTask(data);
       await pollTask(data.id);
     } catch (e) { setError(e instanceof Error ? e.message : "AI 生成失败"); }
