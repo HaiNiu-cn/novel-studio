@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
-import { CreateTimelineEventDto, UpdateTimelineEventDto } from "./dto/timeline.dto";
+import { CreateTimelineEventDto, ReorderTimelineEventDto, UpdateTimelineEventDto } from "./dto/timeline.dto";
 import { TimelineService } from "./timeline.service";
 
 @UseGuards(AuthGuard)
@@ -21,6 +21,11 @@ export class TimelineController {
   @Patch(":eventId")
   update(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("eventId") eventId: string, @Body() body: UpdateTimelineEventDto) {
     return this.timeline.update(req.user.sub, projectId, eventId, body);
+  }
+
+  @Post(":eventId/reorder")
+  reorder(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("eventId") eventId: string, @Body() body: ReorderTimelineEventDto) {
+    return this.timeline.reorder(req.user.sub, projectId, eventId, body.direction);
   }
 
   @Delete(":eventId")
