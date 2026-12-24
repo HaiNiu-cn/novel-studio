@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { TimelineService } = require("../dist/timeline/timeline.service.js");
 
 function makeService({ events = [], projectExists = true } = {}) {
-  const calls = { locks: 0, creates: [], updates: [], deletes: [], listWhere: null };
+  const calls = { locks: 0, creates: [], updates: [], reorders: [], deletes: [], listWhere: null };
   const tx = {
     $queryRaw: async () => { calls.locks += 1; return projectExists ? [{ id: "project-1" }] : []; },
     timelineEvent: {
@@ -15,7 +15,8 @@ function makeService({ events = [], projectExists = true } = {}) {
         return events.find((event) => event.id === args.where.id) ?? null;
       },
       create: async ({ data }) => { calls.creates.push(data); return { id: "event-new", ...data }; },
-      update: async ({ data }) => { calls.updates.push(data); return { id: "event-1", ...data }; },
+      update: async ({ where, data }) => { calls.updates.push(data); calls.reorders.push({ where, data }); return { id: where.id, ...data }; },
+      findMany: async ({ where }) => events.filter((event) => event.projectId === where.projectId).sort((a, b) => a.sortOrder - b.sortOrder).map(({ id, sortOrder }) => ({ id, sortOrder })),
       deleteMany: async (args) => { calls.deletes.push(args); return { count: 1 }; },
     },
   };
@@ -51,4 +52,29 @@ test("timeline update and delete require a matching project-owned event", async 
   assert.equal(calls.updates[0].title, "新标题");
   await service.delete("owner-1", "project-1", "event-1");
   assert.deepEqual(calls.deletes[0].where, { id: "event-1", projectId: "project-1" });
+});
+
+test("timeline reorder swaps adjacent event order under the project lock", async () => {
+  const events = [
+    { id: "event-1", projectId: "project-1", sortOrder: 0 },
+    { id: "event-2", projectId: "project-1", sortOrder: 1 },
+    { id: "event-3", projectId: "project-1", sortOrder: 2 },
+  ];
+  const { service, calls } = makeService({ events });
+  const result = await service.reorder("owner-1", "project-1", "event-2", "DOWN");
+  assert.equal(calls.locks, 1);
+  assert.deepEqual(calls.reorders, [
+    { where: { id: "event-2" }, data: { sortOrder: 3 } },
+    { where: { id: "event-3" }, data: { sortOrder: 1 } },
+    { where: { id: "event-2" }, data: { sortOrder: 2 } },
+  ]);
+  assert.deepEqual(result, { moved: true, id: "event-2", sortOrder: 2 });
+});
+
+test("timeline reorder is a no-op at the boundary and rejects foreign projects", async () => {
+  const events = [{ id: "only", projectId: "project-1", sortOrder: 0 }];
+  const { service } = makeService({ events });
+  assert.deepEqual(await service.reorder("owner-1", "project-1", "only", "UP"), { moved: false, id: "only", sortOrder: 0 });
+  const foreign = makeService({ projectExists: false });
+  await assert.rejects(() => foreign.service.reorder("other-user", "project-1", "only", "DOWN"), /作品不存在/);
 });
