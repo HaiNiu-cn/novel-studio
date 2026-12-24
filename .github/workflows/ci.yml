@@ -57,6 +57,26 @@ jobs:
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: Install browser E2E runner
+        run: npm install --prefix tests/e2e --no-package-lock --ignore-scripts
+      - name: Install Chromium
+        run: tests/e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Start web application
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pnpm --filter @novel-studio/web start -- --hostname 127.0.0.1 > /tmp/novel-studio-web.log 2>&1 &
+          echo $! > /tmp/novel-studio-web.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/novel-studio-web.log
+          exit 1
+      - name: Run browser E2E tests
+        run: npm --prefix tests/e2e test
       - name: Run API unit and HTTP integration tests
         run: pnpm --filter @novel-studio/api test
         env:
