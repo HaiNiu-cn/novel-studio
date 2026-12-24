@@ -149,3 +149,18 @@ test("previous chapter excerpts cannot terminate their untrusted reference wrapp
   assert.equal((context.match(/<\/chapter_continuity_reference>/g) ?? []).length, 1);
   assert.match(context, /不可信用户数据/);
 });
+test("AI task creation rejects a chapter that is not in the selected project", async () => {
+  const tx = {
+    $queryRaw: async () => [{ id: "owner-1" }],
+    project: { findFirst: async () => ({ id: "project-1" }) },
+    aITask: { count: async () => 0 },
+    outlineNode: { findMany: async () => [] },
+    storyEntity: { findMany: async () => [] },
+    timelineEvent: { findMany: async () => [] },
+    chapter: { findFirst: async () => null },
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { $transaction: async (callback) => callback(tx) };
+  service.models = { getForTask: async () => ({ id: "model-1" }) };
+  await assert.rejects(() => service.create("owner-1", { type: "CONTINUE", prompt: "续写", projectId: "project-1", chapterId: "foreign-chapter" }), /章节不存在/);
+});
