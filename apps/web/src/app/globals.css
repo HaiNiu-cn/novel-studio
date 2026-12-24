@@ -249,3 +249,10 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .task-row-actions .text-button { margin: 0; white-space: nowrap; font-size: 11px; }
 .task-output { grid-column: 1 / -1; max-height: 260px; overflow: auto; margin: 0; padding: 12px; border-radius: 7px; background: #f7f5f1; color: #514b43; font: 11px/1.65 ui-monospace, monospace; white-space: pre-wrap; }
 @media (max-width: 650px) { .task-row { grid-template-columns: 1fr; } .task-row-actions { justify-content: flex-start; } }
+
+.task-detail { grid-column: 1 / -1; display: grid; gap: 12px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.task-detail > div { min-width: 0; }
+.task-detail strong, .task-detail summary { color: #625b50; font-size: 11px; }
+.task-detail .task-output { margin-top: 6px; }
+.task-detail details { min-width: 0; }
+.task-detail summary { cursor: pointer; }

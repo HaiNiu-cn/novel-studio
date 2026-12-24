@@ -81,3 +81,31 @@ test("retry respects the per-user active task limit", async () => {
   assert.equal(calls.updates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
+
+test("task detail retrieval is scoped to the authenticated owner and returns prompt context", async () => {
+  let query;
+  const expected = {
+    id: "task-1",
+    type: "CONTINUE",
+    status: "COMPLETED",
+    input: { prompt: "继续写下一章", context: "上一章内容" },
+    output: { text: "新章节正文" },
+    error: null,
+    retryCount: 0,
+    createdAt: new Date(),
+    startedAt: new Date(),
+    completedAt: new Date(),
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: { findFirst: async (args) => { query = args; return expected; } } };
+  const result = await service.get("owner-1", "task-1");
+  assert.deepEqual(query.where, { id: "task-1", ownerId: "owner-1" });
+  assert.deepEqual(result.input, expected.input);
+  assert.deepEqual(result.output, expected.output);
+});
+
+test("task detail retrieval does not disclose another user's task", async () => {
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = { aITask: { findFirst: async () => null } };
+  await assert.rejects(() => service.get("other-user", "task-1"), /AI 任务不存在/);
+});
