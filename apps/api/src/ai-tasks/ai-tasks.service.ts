@@ -235,10 +235,11 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     });
     if (!task) throw new NotFoundException("本地任务不存在或已结束");
     if (error) return this.workerUpdate(taskId, "FAILED", undefined, error.slice(0, 1000));
+    const serializedOutput = JSON.stringify(output);
     if (!output || typeof output !== "object" || Array.isArray(output) ||
         typeof (output as Record<string, unknown>).text !== "string" ||
         !(output as Record<string, unknown>).text ||
-        Buffer.byteLength(JSON.stringify(output), "utf8") > 2 * 1024 * 1024) {
+        !serializedOutput || Buffer.byteLength(serializedOutput, "utf8") > 2 * 1024 * 1024) {
       throw new BadRequestException("Local Bridge 返回的生成结果无效");
     }
     return this.workerUpdate(taskId, "COMPLETED", output);
