@@ -50,17 +50,20 @@ test("registration maps a concurrent unique-email violation to conflict", async 
   );
 });
 
-test("logout increments the per-user token version", async () => {
-  let updateArgs;
+test("logout revokes every active refresh session and increments token version", async () => {
+  const calls = [];
   const service = new AuthService(
-    { user: { updateMany: async (args) => { updateArgs = args; return { count: 1 }; } } },
+    {
+      session: { updateMany: async (args) => { calls.push({ model: "session", args }); return { count: 2 }; } },
+      user: { updateMany: async (args) => { calls.push({ model: "user", args }); return { count: 1 }; } },
+      $transaction: async (operations) => Promise.all(operations),
+    },
     { signAsync: async () => "token" },
   );
   assert.deepEqual(await service.logout("user-1"), { success: true });
-  assert.deepEqual(updateArgs, {
-    where: { id: "user-1" },
-    data: { tokenVersion: { increment: 1 } },
-  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].args.where, { userId: "user-1", revokedAt: null });
+  assert.deepEqual(calls[1].args, { where: { id: "user-1" }, data: { tokenVersion: { increment: 1 } } });
 });
 
 function guardContext() {
@@ -86,6 +89,18 @@ test("auth guard rejects a token after its account token version changes", async
   const guard = new AuthGuard(
     { verifyAsync: async () => ({ sub: "user-1", email: "writer@example.com", ver: 0 }) },
     { user: { findUnique: async () => ({ tokenVersion: 1 }) } },
+  );
+  await assert.rejects(guard.canActivate(context), UnauthorizedException);
+});
+
+test("auth guard rejects a revoked session even when token version matches", async () => {
+  const { context } = guardContext();
+  const guard = new AuthGuard(
+    { verifyAsync: async () => ({ sub: "user-1", email: "writer@example.com", ver: 0, sid: "session-1" }) },
+    {
+      user: { findUnique: async () => ({ tokenVersion: 0 }) },
+      session: { findFirst: async () => null },
+    },
   );
   await assert.rejects(guard.canActivate(context), UnauthorizedException);
 });
