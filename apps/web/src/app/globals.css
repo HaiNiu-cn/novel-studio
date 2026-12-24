@@ -249,3 +249,20 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .task-row-actions .text-button { margin: 0; white-space: nowrap; font-size: 11px; }
 .task-output { grid-column: 1 / -1; max-height: 260px; overflow: auto; margin: 0; padding: 12px; border-radius: 7px; background: #f7f5f1; color: #514b43; font: 11px/1.65 ui-monospace, monospace; white-space: pre-wrap; }
 @media (max-width: 650px) { .task-row { grid-template-columns: 1fr; } .task-row-actions { justify-content: flex-start; } }
+
+/* Story timeline */
+.story-timeline-panel { margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--line); }
+.timeline-create-form { display: grid; grid-template-columns: 1fr 1.2fr 1.5fr auto; gap: 10px; align-items: end; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.timeline-create-form label { display: grid; gap: 6px; color: #696258; font-size: 11px; }
+.timeline-create-form input { min-width: 0; width: 100%; border: 1px solid #e1dbd1; border-radius: 7px; padding: 9px 10px; color: var(--ink); background: #fff; font: inherit; font-size: 12px; outline: 0; }
+.timeline-create-form input:focus { border-color: #b9a58d; }
+.timeline-list { display: grid; gap: 0; margin-top: 16px; }
+.timeline-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 13px 8px; border-bottom: 1px solid var(--line); }
+.timeline-marker { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #d8d0c5; border-radius: 50%; color: #82796d; font-size: 10px; font-variant-numeric: tabular-nums; }
+.timeline-content { min-width: 0; }
+.timeline-date { margin-bottom: 4px; color: var(--accent); font-size: 10px; }
+.timeline-content strong { font-size: 12px; }
+.timeline-content p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.timeline-item .story-item-actions { justify-content: flex-end; }
+@media (max-width: 850px) { .timeline-create-form { grid-template-columns: 1fr 1fr; } .timeline-create-form .timeline-summary-field { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .timeline-create-form { grid-template-columns: 1fr; } .timeline-create-form .timeline-summary-field { grid-column: auto; } .timeline-item { grid-template-columns: 28px minmax(0, 1fr); } .timeline-item .story-item-actions { grid-column: 2; justify-content: flex-start; } }
