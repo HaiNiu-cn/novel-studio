@@ -40,6 +40,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
   app.setGlobalPrefix("api");
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   await app.listen(0, "127.0.0.1");
+  console.log("[auth-routes-e2e] server listening");
   const address = app.getHttpServer().address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
@@ -54,6 +55,8 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
       body: JSON.stringify({ email: "not-an-email", password: "password123" }),
     });
     assert.equal(invalid.status, 400);
+    await invalid.arrayBuffer();
+    console.log("[auth-routes-e2e] invalid payload rejected");
 
     const login = await request("/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "e2e-test-agent" },
@@ -62,6 +65,7 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     assert.equal(login.status, 201);
     assert.equal((await login.json()).accessToken, "access");
     assert.equal(calls.find((call) => call.action === "login").metadata.userAgent, "e2e-test-agent");
+    console.log("[auth-routes-e2e] login route passed");
 
     const refresh = await request("/api/auth/refresh", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -69,22 +73,27 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
     });
     assert.equal(refresh.status, 201);
     assert.equal((await refresh.json()).refreshToken, "next-refresh");
+    console.log("[auth-routes-e2e] refresh route passed");
 
     const sessions = await request("/api/auth/sessions");
     assert.equal(sessions.status, 200);
     assert.deepEqual(await sessions.json(), [{ id: "session-1" }]);
     assert.equal(calls.find((call) => call.action === "sessions").ownerId, "user-1");
+    console.log("[auth-routes-e2e] session route passed");
 
     const logout = await request("/api/auth/logout", { method: "POST" });
     assert.equal(logout.status, 201);
     assert.equal((await logout.json()).success, true);
     assert.equal(calls.find((call) => call.action === "logout").ownerId, "user-1");
+    console.log("[auth-routes-e2e] logout route passed");
 
     const resetRequest = await request("/api/auth/password-reset/request", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "writer@example.com" }),
     });
     assert.equal(resetRequest.status, 201);
+    await resetRequest.arrayBuffer();
+    console.log("[auth-routes-e2e] reset request route passed");
     assert.equal(calls.find((call) => call.action === "reset-request").email, "writer@example.com");
 
     const resetConfirm = await request("/api/auth/password-reset/confirm", {
@@ -92,10 +101,13 @@ test("HTTP auth routes validate payloads and pass request metadata through guard
       body: JSON.stringify({ token: "t".repeat(48), password: "new-password-123" }),
     });
     assert.equal(resetConfirm.status, 201);
+    await resetConfirm.arrayBuffer();
+    console.log("[auth-routes-e2e] reset confirm route passed");
     assert.equal(calls.find((call) => call.action === "reset-confirm").password, "new-password-123");
   } finally {
     app.getHttpServer().closeAllConnections?.();
     app.getHttpServer().closeIdleConnections?.();
     await app.close();
+    console.log("[auth-routes-e2e] server closed");
   }
 });
