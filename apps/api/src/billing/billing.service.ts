@@ -12,16 +12,20 @@ export class BillingService {
     const plan = this.plans.getLimits(user.planKey);
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const [usage, taskCount, subscription] = await Promise.all([
+    const [usage, reservations, taskCount, subscription] = await Promise.all([
       this.prisma.aITask.aggregate({
         where: { ownerId, createdAt: { gte: monthStart } },
-        _sum: { totalTokens: true, reservedTokens: true },
+        _sum: { totalTokens: true },
+      }),
+      this.prisma.aITask.aggregate({
+        where: { ownerId, reservedAt: { gte: monthStart } },
+        _sum: { reservedTokens: true },
       }),
       this.prisma.aITask.count({ where: { ownerId, createdAt: { gte: monthStart } } }),
       this.prisma.subscription.findUnique({ where: { userId: ownerId } }),
     ]);
     const usedTokens = usage._sum.totalTokens ?? 0;
-    const reservedTokens = usage._sum.reservedTokens ?? 0;
+    const reservedTokens = reservations._sum.reservedTokens ?? 0;
     return {
       plan,
       periodStart: monthStart,
