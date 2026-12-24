@@ -189,7 +189,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     return { ...task, deduplicated: false, ...(outcome.localExecution ? { localExecution: true } : {}) };
   }
   async claimLocalTask(ownerId: string) {
-    const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    const staleBefore = new Date(Date.now() - 15 * 60 * 1000);
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const task = await this.prisma.aITask.findFirst({
         where: {
@@ -237,7 +237,8 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     if (error) return this.workerUpdate(taskId, "FAILED", undefined, error.slice(0, 1000));
     if (!output || typeof output !== "object" || Array.isArray(output) ||
         typeof (output as Record<string, unknown>).text !== "string" ||
-        !(output as Record<string, unknown>).text) {
+        !(output as Record<string, unknown>).text ||
+        Buffer.byteLength(JSON.stringify(output), "utf8") > 2 * 1024 * 1024) {
       throw new BadRequestException("Local Bridge 返回的生成结果无效");
     }
     return this.workerUpdate(taskId, "COMPLETED", output);
