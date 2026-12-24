@@ -106,7 +106,21 @@ export class BillingService {
     const type = event.type;
     const object = event.data?.object;
     if (!object || typeof type !== "string") return { received: true };
-    if (type === "customer.subscription.created" || type === "customer.subscription.updated" || type === "customer.subscription.deleted") {
+    if (type === "checkout.session.completed") {
+      const userId = typeof object.metadata?.userId === "string" ? object.metadata.userId : object.client_reference_id;
+      const customerId = typeof object.customer === "string" ? object.customer : null;
+      const subscriptionId = typeof object.subscription === "string" ? object.subscription : null;
+      if (typeof userId === "string" && customerId && subscriptionId) {
+        const existing = await this.prisma.subscription.findUnique({ where: { userId }, select: { id: true } });
+        if (!existing) {
+          const requestedPlan = object.metadata?.planKey;
+          const plan = this.plans.listPlans().find((item) => item.key === requestedPlan);
+          await this.prisma.subscription.create({
+            data: { userId, provider: "stripe", providerCustomerId: customerId, providerSubscriptionId: subscriptionId, planKey: plan?.key ?? "free", status: "incomplete" },
+          });
+        }
+      }
+    } else if (type === "customer.subscription.created" || type === "customer.subscription.updated" || type === "customer.subscription.deleted") {
       const customerId = typeof object.customer === "string" ? object.customer : null;
       const subscriptionId = typeof object.id === "string" ? object.id : null;
       const priceId = object.items?.data?.[0]?.price?.id;
@@ -118,7 +132,7 @@ export class BillingService {
       }
       if (!userId || !subscriptionId) return { received: true, ignored: true };
       const deleted = type === "customer.subscription.deleted";
-      const planKey = deleted ? "free" : mappedPlan?.key ?? (object.metadata?.planKey === "creator" || object.metadata?.planKey === "studio" ? object.metadata.planKey : "free");
+      const planKey = deleted ? "free" : mappedPlan?.key ?? "free";
       const status = typeof object.status === "string" ? object.status : deleted ? "canceled" : "inactive";
       const toDate = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? new Date(value * 1000) : null;
       await this.prisma.subscription.upsert({
