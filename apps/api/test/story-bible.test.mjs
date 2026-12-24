@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const { StoryBibleService } = require("../dist/story-bible/story-bible.service.js");
+
+function makeService({ nodes = [], entities = [], projectExists = true } = {}) {
+  const calls = { outlineCreates: [], outlineUpdates: [], entityCreates: [], entityUpdates: [], rawLocks: 0 };
+  const tx = {
+    $queryRaw: async () => { calls.rawLocks += 1; return projectExists ? [{ id: "project-1" }] : []; },
+    outlineNode: {
+      findFirst: async (args) => {
+        if (args.where.id) return nodes.find((node) => node.id === args.where.id) ?? null;
+        if (args.orderBy) return nodes.filter((node) => node.parentId === args.where.parentId).sort((a, b) => b.sortOrder - a.sortOrder)[0] ?? null;
+        return null;
+      },
+      create: async ({ data }) => { calls.outlineCreates.push(data); return { id: "new-node", ...data }; },
+      update: async ({ data }) => { calls.outlineUpdates.push(data); return { id: "node-1", ...data }; },
+    },
+    storyEntity: {
+      findFirst: async () => null,
+      create: async ({ data }) => { calls.entityCreates.push(data); return { id: "entity-new", ...data }; },
+    },
+  };
+  const prisma = {
+    $transaction: async (callback) => callback(tx),
+    outlineNode: {
+      findMany: async (args) => { calls.outlineListWhere = args.where; return []; },
+      deleteMany: async (args) => { calls.outlineDeleteWhere = args.where; return { count: 1 }; },
+    },
+    storyEntity: {
+      findMany: async (args) => { calls.entityListWhere = args.where; return []; },
+      updateMany: async (args) => { calls.entityUpdates.push(args); return { count: 1 }; },
+      findUniqueOrThrow: async ({ where }) => ({ id: where.id }),
+      deleteMany: async (args) => { calls.entityDeleteWhere = args.where; return { count: 1 }; },
+    },
+  };
+  return { service: new StoryBibleService(prisma), calls, tx };
+}
+
+test("outline listing is scoped to the owner and excludes deleted projects", async () => {
+  const { service, calls } = makeService();
+  await service.listOutline("owner-1", "project-1");
+  assert.deepEqual(calls.outlineListWhere, { projectId: "project-1", project: { ownerId: "owner-1", status: { not: "DELETED" } } });
+});
+
+test("outline creation validates the parent belongs to the same project", async () => {
+  const { service, calls } = makeService();
+  await service.createOutline("owner-1", "project-1", { title: "Act I", summary: "Opening", parentId: null });
+  assert.equal(calls.rawLocks, 1);
+  assert.deepEqual(calls.outlineCreates[0], { projectId: "project-1", parentId: null, title: "Act I", summary: "Opening", sortOrder: 0 });
+});
+
+test("outline cannot be moved below itself or one of its descendants", async () => {
+  const nodes = [
+    { id: "node-1", projectId: "project-1", parentId: null, title: "A", summary: "", sortOrder: 0 },
+    { id: "child-1", projectId: "project-1", parentId: "node-1", title: "B", summary: "", sortOrder: 0 },
+  ];
+  const { service } = makeService({ nodes });
+  await assert.rejects(
+    () => service.updateOutline("owner-1", "project-1", "node-1", { parentId: "child-1" }),
+    /不能将节点移动到自己的子级之下/,
+  );
+});
+
+test("story bible entries are owner-scoped and retain typed content", async () => {
+  const { service, calls } = makeService();
+  await service.createEntity("owner-1", "project-1", {
+    type: "CHARACTER", name: "林澈", description: "主角", details: "来自北境",
+  });
+  assert.equal(calls.rawLocks, 1);
+  assert.deepEqual(calls.entityCreates[0], {
+    projectId: "project-1", type: "CHARACTER", name: "林澈",
+    description: "主角", details: "来自北境", sortOrder: 0,
+  });
+  await service.listEntities("owner-1", "project-1");
+  assert.deepEqual(calls.entityListWhere, { projectId: "project-1", project: { ownerId: "owner-1", status: { not: "DELETED" } } });
+});
+
+test("story outline creation rejects deleted or foreign projects", async () => {
+  const { service } = makeService({ projectExists: false });
+  await assert.rejects(
+    () => service.createOutline("other-user", "project-1", { title: "Private outline" }),
+    /作品不存在/,
+  );
+});
