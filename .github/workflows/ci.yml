@@ -63,6 +63,27 @@ jobs:
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: Build production API image
+        run: docker build --file Dockerfile.api --tag novel-studio-api:ci .
+      - name: Build production web image
+        run: docker build --file Dockerfile.web --tag novel-studio-web:ci .
+      - name: Start production web image and verify HTTP response
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --detach --name novel-studio-web-smoke --publish 127.0.0.1:3000:3000 \
+            --env API_INTERNAL_URL=http://127.0.0.1:9 novel-studio-web:ci
+          cleanup() { docker logs novel-studio-web-smoke || true; docker rm --force novel-studio-web-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
+              echo "Production web container returned HTTP successfully."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Production web container failed its HTTP startup check." >&2
+          exit 1
       - name: Run API unit tests
         run: pnpm --filter @novel-studio/api test
 
