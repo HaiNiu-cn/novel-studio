@@ -44,13 +44,13 @@ function isPublicAddress(address: string): boolean {
 export class ModelsService {
   constructor(private readonly prisma: PrismaService, private readonly secrets: SecretService) {}
 
-  private async validateBaseUrl(raw: string): Promise<string> {
+  private async validateBaseUrl(raw: string, provider = "openai-compatible"): Promise<string> {
     let url: URL;
     try { url = new URL(raw); } catch { throw new BadRequestException("模型服务地址格式无效"); }
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new BadRequestException("模型服务地址必须是有效的 HTTP(S) URL，且不能包含凭据、查询参数或片段");
     }
-    if (process.env.NODE_ENV === "production") {
+    if (provider === "ollama" || provider === "vllm") {\n      const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");\n      if (url.protocol !== "http:" || !["127.0.0.1", "::1"].includes(host)) {\n        throw new BadRequestException("本地模型地址只能使用本机回环地址 HTTP；请勿填写公网或局域网地址");\n      }\n      return url.toString().replace(/\\/$/, "");\n    }\n    if (process.env.NODE_ENV === "production") {
       const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
       if (url.protocol !== "https:" || host === "localhost" || host.endsWith(".localhost") ||
           host.endsWith(".local") || host.endsWith(".internal")) {
@@ -139,7 +139,7 @@ export class ModelsService {
         await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
       }
       return tx.modelConfig.create({
-        data: { ownerId, name: input.name.trim(), provider: input.provider ?? "openai-compatible", baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey), isDefault: input.isDefault ?? false },
+        data: { ownerId, name: input.name.trim(), provider, baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey ?? ""), isDefault: input.isDefault ?? false },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
@@ -147,9 +147,9 @@ export class ModelsService {
 
   async update(ownerId: string, id: string, input: UpdateModelConfigDto) {
     // Check ownership before resolving any caller-supplied hostname.
-    const owned = await this.prisma.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
+    const owned = await this.prisma.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true, provider: true, baseUrl: true } });
     if (!owned) throw new NotFoundException("模型配置不存在");
-    const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl) : undefined;
+    const provider = input.provider ?? owned.provider;\n    const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl, provider) : undefined;
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
       if (!existing) throw new NotFoundException("模型配置不存在");
@@ -159,7 +159,7 @@ export class ModelsService {
       }
       return tx.modelConfig.update({
         where: { id },
-        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.inputPricePerMillion !== undefined ? { inputPricePerMillion: input.inputPricePerMillion } : {}), ...(input.outputPricePerMillion !== undefined ? { outputPricePerMillion: input.outputPricePerMillion } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
+        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(input.provider !== undefined ? { provider } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.inputPricePerMillion !== undefined ? { inputPricePerMillion: input.inputPricePerMillion } : {}), ...(input.outputPricePerMillion !== undefined ? { outputPricePerMillion: input.outputPricePerMillion } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
@@ -176,6 +176,6 @@ export class ModelsService {
       ? await this.prisma.modelConfig.findFirst({ where: { id, ownerId } })
       : await this.prisma.modelConfig.findFirst({ where: { ownerId, isDefault: true } });
     if (!config) throw new NotFoundException("请先配置模型并设置默认模型");
-    return { id: config.id, baseUrl: config.baseUrl, model: config.model, inputPricePerMillion: config.inputPricePerMillion, outputPricePerMillion: config.outputPricePerMillion, apiKey: this.secrets.decrypt(config.encryptedApiKey) };
+    return { id: config.id, provider: config.provider, baseUrl: config.baseUrl, model: config.model, inputPricePerMillion: config.inputPricePerMillion, outputPricePerMillion: config.outputPricePerMillion, apiKey: this.secrets.decrypt(config.encryptedApiKey) };
   }
 }
