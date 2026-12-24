@@ -116,7 +116,7 @@ export class AiTasksService implements OnModuleDestroy {
       );
       if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
     } catch {
-      await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", error: "任务队列暂不可用", completedAt: new Date() } });
+      await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", phase: "队列失败", error: "任务队列暂不可用", completedAt: new Date() } });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
     return task;
@@ -173,7 +173,7 @@ export class AiTasksService implements OnModuleDestroy {
       }
       const changed = await tx.aITask.updateMany({
         where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
-        data: { status: "QUEUED", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
+        data: { status: "QUEUED", progress: 0, phase: "排队中", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
       });
       const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true } });
       if (!task) throw new NotFoundException("AI 任务不存在");
@@ -187,7 +187,7 @@ export class AiTasksService implements OnModuleDestroy {
     } catch {
       await this.prisma.aITask.updateMany({
         where: { id: task.id, ownerId, status: "QUEUED", retryCount: task.retryCount },
-        data: { status: "FAILED", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
+        data: { status: "FAILED", phase: "重试队列失败", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
       });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
