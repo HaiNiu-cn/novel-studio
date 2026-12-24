@@ -3,12 +3,35 @@
 import { useState } from "react";
 
 type Task = { id: string; status: string; output?: { text?: string } | null; error?: string | null };
+const activeStatuses = new Set(["QUEUED", "RUNNING"]);
+const statusLabels: Record<string, string> = {
+  PENDING: "等待排队", QUEUED: "排队中", RUNNING: "生成中",
+  COMPLETED: "已完成", FAILED: "失败", CANCELLED: "已取消",
+};
 
 export function AiWritingTools({ projectId, context }: { projectId: string; context: string }) {
   const [instruction, setInstruction] = useState("");
   const [task, setTask] = useState<Task | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
+
+  async function pollTask(taskId: string) {
+    for (let attempt = 0; attempt < 90; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const poll = await fetch(`/api/ai-tasks/${encodeURIComponent(taskId)}`, { cache: "no-store" });
+      const latest = await poll.json();
+      if (!poll.ok) throw new Error(latest.message || "任务状态查询失败");
+      setTask(latest);
+      if (latest.status === "COMPLETED") return;
+      if (latest.status === "CANCELLED") {
+        setError("任务已取消。你可以调整要求后重新提交，或重试本次任务。");
+        return;
+      }
+      if (latest.status === "FAILED") throw new Error(latest.error || "模型生成失败");
+    }
+    throw new Error("生成时间较长，任务仍在后台运行；可稍后查看任务状态。");
+  }
 
   async function run(type: "CONTINUE" | "POLISH" | "EXPAND") {
     setBusy(true); setError(""); setTask(null);
@@ -21,17 +44,38 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "AI 任务提交失败");
       setTask(data);
-      for (let attempt = 0; attempt < 90; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const poll = await fetch(`/api/ai-tasks/${encodeURIComponent(data.id)}`, { cache: "no-store" });
-        const latest = await poll.json();
-        if (!poll.ok) throw new Error(latest.message || "任务状态查询失败");
-        setTask(latest);
-        if (latest.status === "COMPLETED") return;
-        if (latest.status === "FAILED") throw new Error(latest.error || "模型生成失败");
-      }
-      throw new Error("生成时间较长，任务仍在后台运行；可稍后从任务列表查看。");
+      await pollTask(data.id);
     } catch (e) { setError(e instanceof Error ? e.message : "AI 生成失败"); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelTask() {
+    if (!task || !activeStatuses.has(task.status)) return;
+    setCancelling(true); setError("");
+    try {
+      const response = await fetch(`/api/ai-tasks/${encodeURIComponent(task.id)}/cancel`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "取消任务失败");
+      setTask((current) => current ? { ...current, status: data.status } : current);
+      if (!data.cancelled) setError("任务已进入终态，已刷新当前状态。");
+    } catch (e) { setError(e instanceof Error ? e.message : "取消任务失败"); }
+    finally { setCancelling(false); }
+  }
+
+  async function retryTask() {
+    if (!task || !["FAILED", "CANCELLED"].includes(task.status)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/ai-tasks/${encodeURIComponent(task.id)}/retry`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "重试任务失败");
+      if (!data.retried) {
+        setTask((current) => current ? { ...current, status: data.status } : current);
+        throw new Error("任务状态已变化，请刷新后再试。");
+      }
+      setTask({ id: data.id, status: data.status });
+      await pollTask(data.id);
+    } catch (e) { setError(e instanceof Error ? e.message : "AI 重试失败"); }
     finally { setBusy(false); }
   }
 
@@ -43,7 +87,10 @@ export function AiWritingTools({ projectId, context }: { projectId: string; cont
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("POLISH")}>润色</button>
       <button className="secondary-button" disabled={busy || !context.trim()} onClick={() => run("EXPAND")}>扩写</button>
       {busy && <span className="quiet">正在生成，请稍候…</span>}
+      {busy && task && activeStatuses.has(task.status) && <button className="secondary-button" disabled={cancelling} onClick={cancelTask}>{cancelling ? "正在取消…" : "取消任务"}</button>}
+      {task && ["FAILED", "CANCELLED"].includes(task.status) && <button className="secondary-button" disabled={busy} onClick={retryTask}>重试任务</button>}
     </div>
+    {task && <p className="task-status" role="status">任务状态：{statusLabels[task.status] ?? task.status}</p>}
     {error && <p className="form-error">{error}</p>}
     {task?.status === "COMPLETED" && task.output?.text && <div className="ai-result"><div className="ai-result-head"><strong>生成结果</strong><button className="text-button" onClick={() => navigator.clipboard.writeText(task.output?.text ?? "")}>复制结果</button></div><pre>{task.output.text}</pre></div>}
   </section>;
