@@ -3,7 +3,8 @@ import socket
 
 import pytest
 
-from novel_worker.provider import _pin_public_provider_url, validate_provider_url
+from novel_worker.provider import _pin_public_provider_url, generate, validate_provider_url
+from novel_worker.schemas import TaskPayload
 
 
 @pytest.mark.parametrize(
