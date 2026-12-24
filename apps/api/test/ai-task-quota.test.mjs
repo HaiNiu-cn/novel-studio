@@ -5,7 +5,7 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
-function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0", existingTask = null } = {}) {
+function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0", existingTask = null, bridgeCount = 1 } = {}) {
   const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [], updates: [], outboxCreates: [] };
   const tx = {
     $queryRaw: async (strings, ...values) => {
@@ -18,7 +18,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
     chapter: { findMany: async () => [] },
-    bridge: { count: async () => 1 },
+    bridge: { count: async () => bridgeCount },
     aITaskOutbox: { create: async (args) => { calls.outboxCreates.push(args); return args.data; } },
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
@@ -103,5 +103,13 @@ test("local Ollama tasks bypass the cloud outbox and are claimed by a bridge", a
   const result = await service.create("owner-1", input);
   assert.equal(result.localExecution, true);
   assert.equal(result.status, "QUEUED");
+  assert.equal(calls.outboxCreates.length, 0);
+});
+
+test("local model tasks require a recently active bridge", async () => {
+  const { service, calls } = makeCreateService({ bridgeCount: 0 });
+  service.models = { getForTask: async () => ({ id: "model-1", provider: "ollama" }) };
+  await assert.rejects(() => service.create("owner-1", input), /请先启动已配置的 Local Bridge/);
+  assert.equal(calls.creates.length, 0);
   assert.equal(calls.outboxCreates.length, 0);
 });
