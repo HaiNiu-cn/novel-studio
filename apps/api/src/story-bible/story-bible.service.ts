@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { CreateOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
 import { CreateCharacterStateDto, UpdateCharacterStateDto } from "./dto/character-state.dto";
+import { CreateStoryMemoryDto, UpdateStoryMemoryDto } from "./dto/story-memory.dto";
 
 @Injectable()
 export class StoryBibleService {
@@ -187,6 +188,55 @@ export class StoryBibleService {
     });
   }
 
+  listStoryMemories(ownerId: string, projectId: string) {
+    return this.prisma.storyMemory.findMany({
+      where: { projectId, project: { ownerId, status: { not: "DELETED" } } },
+      orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
+  async createStoryMemory(ownerId: string, projectId: string, input: CreateStoryMemoryDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      if (input.chapterId) {
+        const chapter = await tx.chapter.findFirst({ where: { id: input.chapterId, projectId }, select: { id: true } });
+        if (!chapter) throw new BadRequestException("关联章节不属于当前作品");
+      }
+      const last = await tx.storyMemory.findFirst({ where: { projectId, type: input.type }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
+      return tx.storyMemory.create({ data: {
+        projectId, chapterId: input.chapterId ?? null, type: input.type, status: input.status ?? "ACTIVE",
+        title: input.title.trim(), content: input.content?.trim() ?? "", sortOrder: (last?.sortOrder ?? -1) + 1,
+      } });
+    });
+  }
+
+  async updateStoryMemory(ownerId: string, projectId: string, memoryId: string, input: UpdateStoryMemoryDto) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const current = await tx.storyMemory.findFirst({ where: { id: memoryId, projectId }, select: { id: true } });
+      if (!current) throw new NotFoundException("记忆或伏笔不存在");
+      if (input.chapterId) {
+        const chapter = await tx.chapter.findFirst({ where: { id: input.chapterId, projectId }, select: { id: true } });
+        if (!chapter) throw new BadRequestException("关联章节不属于当前作品");
+      }
+      return tx.storyMemory.update({ where: { id: memoryId }, data: {
+        ...(input.type !== undefined ? { type: input.type } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.content !== undefined ? { content: input.content.trim() } : {}),
+        ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      } });
+    });
+  }
+
+  async deleteStoryMemory(ownerId: string, projectId: string, memoryId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, ownerId, projectId);
+      const result = await tx.storyMemory.deleteMany({ where: { id: memoryId, projectId } });
+      if (!result.count) throw new NotFoundException("记忆或伏笔不存在");
+      return { success: true };
+    });
+  }
   async deleteEntity(ownerId: string, projectId: string, entityId: string) {
     return this.prisma.$transaction(async (tx) => {
       await this.lockProject(tx, ownerId, projectId);
