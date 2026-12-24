@@ -81,3 +81,32 @@ test("duplicate preserves orphaned and cyclic outline nodes without recursion lo
   assert.ok(createdNodes.find((node) => node.title === "循环 A").parentId === null ||
     createdNodes.find((node) => node.title === "循环 B").parentId === null);
 });
+
+
+test("exports a complete owner-scoped JSON archive with chapter versions and story data", async () => {
+  let query;
+  const archiveProject = {
+    title: "完整作品",
+    chapters: [{ id: "chapter-1", title: "第一章", versions: [{ version: 1, content: "旧稿" }] }],
+    outlineNodes: [{ title: "开端" }],
+    storyEntities: [{ name: "主角", states: [{ label: "初始状态" }] }],
+    timelineEvents: [{ title: "相遇" }],
+    storyMemories: [{ title: "伏笔" }],
+  };
+  const prisma = { project: { findFirst: async (args) => { query = args; return archiveProject; } } };
+  const service = new ProjectsService(prisma);
+  const archive = await service.exportArchive("owner-1", "project-1");
+  assert.deepEqual(query.where, { id: "project-1", ownerId: "owner-1", status: { not: "DELETED" } });
+  assert.equal(archive.format, "novel-studio-project-archive");
+  assert.equal(archive.schemaVersion, 1);
+  assert.equal(archive.project.chapters[0].id, "chapter-1");
+  assert.equal(archive.project.chapters[0].versions[0].content, "旧稿");
+  assert.equal(archive.project.storyEntities[0].states[0].label, "初始状态");
+  assert.equal(archive.project.timelineEvents[0].title, "相遇");
+  assert.equal(archive.project.storyMemories[0].title, "伏笔");
+});
+
+test("project archive export hides projects owned by another user", async () => {
+  const service = new ProjectsService({ project: { findFirst: async () => null } });
+  await assert.rejects(() => service.exportArchive("other-user", "project-1"), /作品不存在/);
+});

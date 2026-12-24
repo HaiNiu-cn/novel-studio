@@ -167,6 +167,7 @@ export function Dashboard() {
               </Link>
               <div className="project-actions">
                 <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/export`} download>导出 Markdown</a>
+                <a className="text-button" href={`/api/projects/${encodeURIComponent(project.id)}/archive`} download>导出完整备份</a>
                 <button className="text-button" onClick={() => duplicateProject(project)} disabled={duplicatingId !== null || statusBusyId !== null}>
                   {duplicatingId === project.id ? "复制中…" : "复制作品"}
                 </button>

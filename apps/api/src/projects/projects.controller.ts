@@ -24,6 +24,13 @@ export class ProjectsController {
     return this.projects.duplicate(request.user.sub, projectId);
   }
 
+  @Get(":projectId/archive")
+  @Header("Content-Type", "application/json; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="novel-studio-project.json"')
+  exportArchive(@Req() request: AuthenticatedRequest, @Param("projectId") projectId: string) {
+    return this.projects.exportArchive(request.user.sub, projectId);
+  }
+
   @Get(":projectId/export")
   @Header("Content-Type", "text/markdown; charset=utf-8")
   @Header("Content-Disposition", 'attachment; filename="novel-studio-export.md"')
