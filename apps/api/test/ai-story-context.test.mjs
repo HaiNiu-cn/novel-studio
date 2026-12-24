@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
-const { buildProjectStoryContext, buildConsistencyReviewContext } = require("../dist/ai-tasks/story-context.js");
+const { buildProjectStoryContext, buildConsistencyReviewContext, buildRelevantConsistencyContext } = require("../dist/ai-tasks/story-context.js");
 
 test("story context preserves outline hierarchy, entity types, and timeline order", () => {
   const context = buildProjectStoryContext({
@@ -52,6 +52,7 @@ test("AI task creation injects only the selected owner's project story reference
     storyEntity: { findMany: async () => [{ type: "CHARACTER", name: "林澈", description: "主角", details: "", sortOrder: 0 }] },
     timelineEvent: { findMany: async () => [{ storyDate: "帝国历 302 年", title: "雾港案", summary: "主线开始", sortOrder: 0 }] },
     storyMemory: { findMany: async () => [{ type: "FORESHADOWING", status: "ACTIVE", title: "钟楼三声", content: "第三幕回收", sortOrder: 0 }] },
+    chapter: { findMany: async () => [] },
   };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = { $transaction: async (callback) => callback(tx), aITask: { updateMany: async () => ({ count: 1 }) } };
@@ -107,6 +108,7 @@ test("AI task creation adds previous chapter content only from the same project"
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
     chapter: {
+      findMany: async () => [],
       findFirst: async (args) => {
         chapterCalls.push(args);
         return args.where.id ? { title: "第三章", sortOrder: 2 } : { title: "第二章", content: "<p>上一章留下的线索</p>" };
@@ -136,7 +138,7 @@ test("AI task creation rejects a chapter that does not belong to the selected pr
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
-    chapter: { findFirst: async () => null },
+    chapter: { findMany: async () => [], findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = { $transaction: async (callback) => callback(tx) };
@@ -166,7 +168,7 @@ test("AI task creation rejects a chapter that is not in the selected project", a
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
-    chapter: { findFirst: async () => null },
+    chapter: { findMany: async () => [], findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
   service.prisma = { $transaction: async (callback) => callback(tx) };
@@ -217,7 +219,7 @@ test("consistency task creation includes bounded excerpts from other chapters", 
     chapter: {
       findFirst: async () => ({ title: "当前章", sortOrder: 2 }),
       findMany: async (args) => {
-        assert.equal(args.where.id.not, "chapter-current");
+        assert.equal(args.where.projectId, "project-1");
         return [{ title: "第一章", sortOrder: 1, content: "<p>主角左眼有一道疤。</p>" }];
       },
     },
@@ -240,4 +242,40 @@ test("consistency task creation includes bounded excerpts from other chapters", 
   assert.match(created.input.context, /第一章/);
   assert.match(created.input.context, /主角左眼有一道疤/);
   assert.match(created.input.context, /主角右眼有一道疤/);
+});
+
+
+test("relevant memory retrieval prioritizes active facts matching the current chapter", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: [], storyEntities: [], timelineEvents: [],
+    relevanceQuery: "雾港钟楼的暗号",
+    storyMemories: [
+      { type: "MEMORY", status: "ACTIVE", title: "北境军粮", content: "军队补给路线", sortOrder: 1 },
+      { type: "FORESHADOWING", status: "ACTIVE", title: "钟楼暗号", content: "雾港钟楼每晚敲三声", sortOrder: 2 },
+      { type: "FORESHADOWING", status: "RESOLVED", title: "旧船票", content: "已经回收", sortOrder: 3 },
+    ],
+  });
+  assert.ok(context.indexOf("钟楼暗号") < context.indexOf("北境军粮"));
+});
+
+test("relevant chapter retrieval selects matching evidence instead of only the earliest chapters", () => {
+  const context = buildRelevantConsistencyContext([
+    { title: "第一章", sortOrder: 1, content: "<p>主角住在北境。</p>" },
+    { title: "第二章", sortOrder: 2, content: "<p>王都举行庆典。</p>" },
+    { title: "第九十章", sortOrder: 90, content: "<p>雾港钟楼敲响三声，主角发现暗号。</p>" },
+  ], "雾港钟楼暗号");
+  assert.ok(context.indexOf("第九十章") < context.indexOf("第一章"));
+  assert.match(context, /敲响三声/);
+});
+
+test("project story context includes character states with chapter references", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: [], timelineEvents: [], storyMemories: [],
+    storyEntities: [{
+      type: "CHARACTER", name: "林澈", description: "主角", details: "",
+      sortOrder: 0, states: [{ label: "左臂骨折", description: "尚未痊愈", sortOrder: 1, chapter: { title: "第七章" } }],
+    }],
+  });
+  assert.match(context, /左臂骨折/);
+  assert.match(context, /第七章/);
 });
