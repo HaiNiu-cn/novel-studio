@@ -57,6 +57,7 @@ test("AI task creation injects only the selected owner's project story reference
   const service = Object.create(AiTasksService.prototype);
   service.prisma = { $transaction: async (callback) => callback(tx), aITask: { updateMany: async () => ({ count: 1 }) } };
   service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.redis = { eval: async () => "1-0" };
   await service.create("owner-1", { type: "CONTINUE", prompt: "续写下一章", context: "当前章节正文", projectId: "project-1" });
   assert.match(created.input.context, /第一幕/);
