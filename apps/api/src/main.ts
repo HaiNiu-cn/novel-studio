@@ -8,6 +8,7 @@ async function bootstrap() {
   validateProductionEnvironment();
 
   const app = await NestFactory.create(AppModule);
+  app.useBodyParser("json", { limit: "10mb" });
   app.setGlobalPrefix("api");
   const trustedProxies = process.env.TRUSTED_PROXY_CIDRS?.split(",").map((value) => value.trim()).filter(Boolean);
   if (trustedProxies?.length) app.getHttpAdapter().getInstance().set("trust proxy", trustedProxies);
