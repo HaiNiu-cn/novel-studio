@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
+
+function makeService({ updateResults = [{ count: 1 }], task = { id: "task-1", status: "QUEUED" }, queueResult = "1-0" } = {}) {
+  const calls = { updates: [], find: [], queue: [] };
+  const prisma = {
+    aITask: {
+      updateMany: async (args) => { calls.updates.push(args); return updateResults.shift() ?? { count: 0 }; },
+      findFirst: async (args) => { calls.find.push(args); return task; },
+    },
+  };
+  const service = Object.create(AiTasksService.prototype);
+  service.prisma = prisma;
+  service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
+  return { service, calls };
+}
+
+test("retry atomically transitions only failed or cancelled owner tasks and re-enqueues", async () => {
+  const { service, calls } = makeService();
+  const result = await service.retry("owner-1", "task-1");
+  assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] });
+  assert.deepEqual(calls.updates[0].data, { status: "QUEUED", error: null, startedAt: null, completedAt: null });
+  assert.equal(Object.hasOwn(calls.updates[0].data, "output"), false);
+  assert.equal(calls.queue.length, 1);
+  assert.deepEqual(JSON.parse(calls.queue[0][4]), { taskId: "task-1" });
+  assert.deepEqual(result, { id: "task-1", status: "QUEUED", retried: true });
+});
+
+test("retry does not enqueue a task whose state already changed", async () => {
+  const { service, calls } = makeService({ updateResults: [{ count: 0 }], task: { id: "task-1", status: "RUNNING" } });
+  const result = await service.retry("owner-1", "task-1");
+  assert.deepEqual(result, { id: "task-1", status: "RUNNING", retried: false });
+  assert.equal(calls.queue.length, 0);
+});
+
+test("retry reports not found without revealing another user's task", async () => {
+  const { service } = makeService({ updateResults: [{ count: 0 }], task: null });
+  await assert.rejects(() => service.retry("other-user", "task-1"), /AI 任务不存在/);
+});
+
+test("queue failure returns the retried task to FAILED", async () => {
+  const { service, calls } = makeService({ queueResult: null, updateResults: [{ count: 1 }, { count: 1 }] });
+  await assert.rejects(() => service.retry("owner-1", "task-1"), /AI 任务队列暂不可用/);
+  assert.deepEqual(calls.updates[1].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED" });
+  assert.equal(calls.updates[1].data.status, "FAILED");
+});
+
+test("does not restart a cancelled task after the worker has started generation", async () => {
+  const { service, calls } = makeService({
+    updateResults: [{ count: 0 }],
+    task: { id: "task-1", status: "CANCELLED", startedAt: new Date() },
+  });
+  const result = await service.retry("owner-1", "task-1");
+  assert.deepEqual(calls.updates[0].where, {
+    id: "task-1", ownerId: "owner-1",
+    OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }],
+  });
+  assert.deepEqual(result, { id: "task-1", status: "CANCELLED", retried: false });
+  assert.equal(calls.queue.length, 0);
+});

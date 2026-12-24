@@ -12,7 +12,7 @@ A commercial AI novel-writing workspace with a stateful agent engine, cloud mode
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md), and [docs/story-planning.md](docs/story-planning.md).
+See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), [docs/roadmap.md](docs/roadmap.md), [docs/story-planning.md](docs/story-planning.md), and [docs/ai-task-lifecycle.md](docs/ai-task-lifecycle.md).
 
 ## Local development
 
@@ -35,7 +35,7 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 - Redis-backed registration and login rate limits.
 - User-scoped project, chapter, outline, and story-bible APIs; Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
 - Encrypted model configuration using AES-256-GCM.
-- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
+- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, authenticated cancellation, explicit retry, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
 - Python worker for OpenAI-compatible non-streaming chat completions.
 - Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
 

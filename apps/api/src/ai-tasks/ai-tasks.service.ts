@@ -96,6 +96,37 @@ export class AiTasksService implements OnModuleDestroy {
     return { id: task.id, status: task.status, cancelled: result.count === 1 };
   }
 
+  async retry(ownerId: string, id: string) {
+    const changed = await this.prisma.aITask.updateMany({
+      where: { id, ownerId, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
+      data: { status: "QUEUED", error: null, startedAt: null, completedAt: null },
+    });
+    const task = await this.prisma.aITask.findFirst({
+      where: { id, ownerId },
+      select: { id: true, status: true },
+    });
+    if (!task) throw new NotFoundException("AI 任务不存在");
+    if (changed.count !== 1) return { id: task.id, status: task.status, retried: false };
+
+    try {
+      const queuedId = await this.redis.eval(
+        ENQUEUE_TASK_SCRIPT,
+        1,
+        AI_TASK_STREAM,
+        String(MAX_QUEUED_TASKS),
+        JSON.stringify({ taskId: task.id }),
+      );
+      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
+    } catch {
+      await this.prisma.aITask.updateMany({
+        where: { id: task.id, ownerId, status: "QUEUED" },
+        data: { status: "FAILED", error: "重试队列暂不可用", completedAt: new Date() },
+      });
+      throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
+    }
+    return { id: task.id, status: "QUEUED", retried: true };
+  }
+
   list(ownerId: string) {
     return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true } });
   }

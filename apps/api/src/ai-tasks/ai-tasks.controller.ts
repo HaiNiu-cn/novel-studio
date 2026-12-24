@@ -28,6 +28,12 @@ export class AiTasksController {
   get(@Req() req: AuthenticatedRequest, @Param("id") id: string) { return this.tasks.get(req.user.sub, id); }
 
   @UseGuards(AuthGuard)
+  @Post("ai-tasks/:id/retry")
+  retry(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
+    return this.tasks.retry(req.user.sub, id);
+  }
+
+  @UseGuards(AuthGuard)
   @Post("ai-tasks/:id/cancel")
   cancel(@Req() req: AuthenticatedRequest, @Param("id") id: string) {
     return this.tasks.cancel(req.user.sub, id);
