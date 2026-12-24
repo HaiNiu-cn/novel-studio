@@ -225,7 +225,7 @@ export class AiTasksService implements OnModuleDestroy {
     const completionTokens = safeInteger(usage.completion_tokens);
     const totalTokens = safeInteger(usage.total_tokens);
     const estimatedCostUsd = status === "COMPLETED" &&
-      existing.inputPricePerMillion !== null && existing.outputPricePerMillion !== null &&
+      existing.inputPricePerMillion != null && existing.outputPricePerMillion != null &&
       promptTokens !== undefined && completionTokens !== undefined
       ? new Prisma.Decimal(promptTokens).mul(existing.inputPricePerMillion).plus(
           new Prisma.Decimal(completionTokens).mul(existing.outputPricePerMillion),
