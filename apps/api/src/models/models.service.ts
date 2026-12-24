@@ -152,7 +152,7 @@ export class ModelsService {
         await tx.modelConfig.updateMany({ where: { ownerId }, data: { isDefault: false } });
       }
       return tx.modelConfig.create({
-        data: { ownerId, name: input.name.trim(), provider, baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey ?? ""), isDefault: input.isDefault ?? false },
+        data: { ownerId, name: input.name.trim(), provider, baseUrl, model: input.model, inputPricePerMillion: input.inputPricePerMillion, outputPricePerMillion: input.outputPricePerMillion, encryptedApiKey: this.secrets.encrypt(input.apiKey ?? LOCAL_EMPTY_API_KEY), isDefault: input.isDefault ?? false },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
@@ -178,7 +178,7 @@ export class ModelsService {
       }
       return tx.modelConfig.update({
         where: { id },
-        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(input.provider !== undefined ? { provider } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.inputPricePerMillion !== undefined ? { inputPricePerMillion: input.inputPricePerMillion } : {}), ...(input.outputPricePerMillion !== undefined ? { outputPricePerMillion: input.outputPricePerMillion } : {}), ...(input.provider === "ollama" || input.provider === "vllm" ? { encryptedApiKey: this.secrets.encrypt(input.apiKey ?? "") } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
+        data: { ...(input.name !== undefined ? { name: input.name.trim() } : {}), ...(input.provider !== undefined ? { provider } : {}), ...(baseUrl !== undefined ? { baseUrl } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.inputPricePerMillion !== undefined ? { inputPricePerMillion: input.inputPricePerMillion } : {}), ...(input.outputPricePerMillion !== undefined ? { outputPricePerMillion: input.outputPricePerMillion } : {}), ...(input.provider === "ollama" || input.provider === "vllm" ? { encryptedApiKey: this.secrets.encrypt(input.apiKey ?? LOCAL_EMPTY_API_KEY) } : {}), ...(input.apiKey ? { encryptedApiKey: this.secrets.encrypt(input.apiKey) } : {}), ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}) },
         select: { id: true, name: true, provider: true, baseUrl: true, model: true, inputPricePerMillion: true, outputPricePerMillion: true, isDefault: true, createdAt: true, updatedAt: true },
       });
     });
@@ -195,6 +195,7 @@ export class ModelsService {
       ? await this.prisma.modelConfig.findFirst({ where: { id, ownerId } })
       : await this.prisma.modelConfig.findFirst({ where: { ownerId, isDefault: true } });
     if (!config) throw new NotFoundException("请先配置模型并设置默认模型");
-    return { id: config.id, provider: config.provider, baseUrl: config.baseUrl, model: config.model, inputPricePerMillion: config.inputPricePerMillion, outputPricePerMillion: config.outputPricePerMillion, apiKey: this.secrets.decrypt(config.encryptedApiKey) };
+    const decryptedApiKey = this.secrets.decrypt(config.encryptedApiKey);
+    return { id: config.id, provider: config.provider, baseUrl: config.baseUrl, model: config.model, inputPricePerMillion: config.inputPricePerMillion, outputPricePerMillion: config.outputPricePerMillion, apiKey: decryptedApiKey === LOCAL_EMPTY_API_KEY ? "" : decryptedApiKey };
   }
 }
