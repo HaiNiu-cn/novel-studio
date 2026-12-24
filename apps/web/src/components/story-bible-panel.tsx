@@ -164,7 +164,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     {error && <p className="form-error" role="alert">{error}</p>}
     {loading ? <p className="quiet">正在加载故事资料…</p> : tab === "outline" ? <>
       <form className="story-create-form" onSubmit={createOutline}>
-        <label>大纲标题<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required placeholder="例如：第一幕·意外来客" /></label>
+        <label>大纲标题<input id="story-outline-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required placeholder="例如：第一幕·意外来客" /></label>
         <label>所属章节<select value={parentId ?? ""} onChange={(event) => setParentId(event.target.value || null)}><option value="">顶层大纲</option>{orderedOutline.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}</select></label>
         <label className="story-summary-field">情节摘要<input value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={20000} placeholder="这一段要发生什么？" /></label>
         <button className="primary-button compact" disabled={busy || !title.trim()}>{busy ? "处理中…" : "添加大纲"}</button>
