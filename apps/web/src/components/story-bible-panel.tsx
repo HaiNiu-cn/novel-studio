@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CharacterStateManager } from "./character-state-manager";
 
 type OutlineNode = {
   id: string;
@@ -236,6 +237,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
           <div className="story-entity-title">{entity.name}</div>
           {entity.description && <p>{entity.description}</p>}
           {entity.details && <details><summary>查看详细设定</summary><p>{entity.details}</p></details>}
+          {entity.type === "CHARACTER" && <CharacterStateManager projectId={projectId} entityId={entity.id} />}
           <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("编辑详细设定", entity.details); if (value !== null) void updateEntity(entity, { details: value }); }}>编辑详细设定</button>
           <div className="story-item-actions">
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改名称", entity.name); if (value?.trim()) void updateEntity(entity, { name: value.trim() }); }}>改名</button>
