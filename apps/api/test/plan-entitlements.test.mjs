@@ -6,12 +6,14 @@ const require = createRequire(import.meta.url);
 const { PlanEntitlementsService } = require("../dist/billing/plan-entitlements.service.js");
 
 const keys = [
-  "STRIPE_CREATOR_PRICE_ID", "PLAN_CREATOR_MAX_ACTIVE_TASKS",
+  "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_CREATOR_PRICE_ID", "PLAN_CREATOR_MAX_ACTIVE_TASKS",
   "PLAN_CREATOR_MAX_TASKS_PER_HOUR", "PLAN_CREATOR_MONTHLY_TOKEN_LIMIT",
 ];
 const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
 test("paid plans appear only when Stripe price and every quota are configured", () => {
+  process.env.STRIPE_SECRET_KEY = "sk_test_example";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_example";
   process.env.STRIPE_CREATOR_PRICE_ID = "price_creator";
   process.env.PLAN_CREATOR_MAX_ACTIVE_TASKS = "6";
   process.env.PLAN_CREATOR_MAX_TASKS_PER_HOUR = "100";
