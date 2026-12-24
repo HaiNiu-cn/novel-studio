@@ -21,3 +21,12 @@ Parent nodes must belong to the same project. A node cannot be moved below itsel
 Supported entity types: `CHARACTER`, `LOCATION`, `FACTION`, `ITEM`, `CONCEPT`, and `EVENT`.
 
 Both collections cascade when their parent project is physically deleted. Soft-deleting a project hides its story-planning data from the APIs without destroying it; restoring the project makes the data available again.
+
+## Timeline
+
+- `GET /api/projects/:projectId/timeline` — list story events in configured order.
+- `POST /api/projects/:projectId/timeline` — append a timeline event with a free-form in-world date, title, and summary.
+- `PATCH /api/projects/:projectId/timeline/:eventId` — update event details or sort order.
+- `DELETE /api/projects/:projectId/timeline/:eventId` — delete an event.
+
+Timeline events use free-form story dates so authors can use fictional calendars and relative chronology. All writes lock the owning project row and all reads/writes are owner-scoped. Timeline events are included in project Markdown exports and are preserved when duplicating a project.

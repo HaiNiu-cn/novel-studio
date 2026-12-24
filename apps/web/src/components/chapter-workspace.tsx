@@ -7,6 +7,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { AiWritingTools } from "./ai-writing-tools";
 import { StoryBiblePanel } from "./story-bible-panel";
+import { StoryTimelinePanel } from "./story-timeline-panel";
 
 type Chapter = {
   id: string;
@@ -343,6 +344,7 @@ export function ChapterWorkspace({ projectId }: { projectId: string }) {
           <button className="small-button" onClick={createChapter} disabled={busy}>新建章节</button>
         </div>}
         <StoryBiblePanel projectId={projectId} />
+        <StoryTimelinePanel projectId={projectId} />
       </main>
     </div>
   </div>;
