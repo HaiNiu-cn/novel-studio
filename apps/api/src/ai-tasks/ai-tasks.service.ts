@@ -113,7 +113,8 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       }
       let storyContext = "";
       let projectChapterContext = "";
-      const relevanceQuery = [input.prompt, input.context ?? ""].join("\n").slice(0, 8_000);
+      const relevanceQuery = [input.prompt, input.context ?? ""].join("
+").slice(0, 8_000);
       if (input.projectId) {
         const [outlineNodes, storyEntities, timelineEvents, storyMemories, projectChapters] = await Promise.all([
           tx.outlineNode.findMany({
@@ -177,7 +178,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
             orderBy: { sortOrder: "desc" },
             select: { title: true, content: true },
           });
-          chapterContext = [buildChapterContinuityContext(currentChapter.title, previousChapter), projectChapterContext].filter(Boolean).join("\n\n");
+          chapterContext = [buildChapterContinuityContext(currentChapter.title, previousChapter), projectChapterContext].filter(Boolean).join("
+
+");
         }
       }
       const userContext = input.type === "CONSISTENCY_CHECK" ? (input.context ?? "").slice(0, 18_000) : (input.context ?? "");
@@ -185,7 +188,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         userContext.slice(0, 24_000),
         storyContext.slice(0, 12_000),
         (chapterContext || projectChapterContext).slice(0, 10_000),
-      ].filter(Boolean).join("\n\n").slice(0, 46_500);
+      ].filter(Boolean).join("
+
+").slice(0, 46_500);
       const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 2) + 4_096;
       if (plan.monthlyTokenLimit > 0) {
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
