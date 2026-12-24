@@ -93,7 +93,7 @@ export class ProjectsService {
       });
       if (!source) throw new NotFoundException("作品不存在");
 
-      const copyTitle = `${source.title.slice(0, 114)}（副本）`;
+      const copyTitle = `${Array.from(source.title).slice(0, 114).join("")}（副本）`;
       return tx.project.create({
         data: {
           ownerId,
