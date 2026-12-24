@@ -181,7 +181,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         storyContext.slice(0, 12_000),
         (chapterContext || projectChapterContext).slice(0, 10_000),
       ].filter(Boolean).join("\n\n").slice(0, 46_500);
-      const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 3) + 4_096;
+      const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 2) + 4_096;
       if (plan.monthlyTokenLimit > 0) {
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
         const [usage, reservations] = await Promise.all([
@@ -431,7 +431,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
     });
     if (!existing) throw new NotFoundException("AI 任务不存在");
     const inputRecord = existing.input && typeof existing.input === "object" && !Array.isArray(existing.input) ? existing.input as Record<string, unknown> : {};
-    const estimatedPromptTokens = Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 3);
+    const estimatedPromptTokens = Math.ceil(((typeof inputRecord.prompt === "string" ? inputRecord.prompt.length : 0) + (typeof inputRecord.context === "string" ? inputRecord.context.length : 0)) / 2);
     const estimatedCompletionTokens = typeof outputRecord.text === "string" ? Math.ceil(outputRecord.text.length / 3) : undefined;
     const promptTokens = safeInteger(usage.prompt_tokens) ?? estimatedPromptTokens;
     const completionTokens = safeInteger(usage.completion_tokens) ?? estimatedCompletionTokens;
