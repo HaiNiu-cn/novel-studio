@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, AuthenticatedRequest } from "../auth/auth.guard";
-import { CreateOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
+import { CreateOutlineNodeDto, ReorderOutlineNodeDto, UpdateOutlineNodeDto } from "./dto/outline.dto";
 import { CreateStoryEntityDto, UpdateStoryEntityDto } from "./dto/story-entity.dto";
 import { StoryBibleService } from "./story-bible.service";
 
@@ -22,6 +22,11 @@ export class StoryBibleController {
   @Patch("outline/:nodeId")
   updateOutline(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string, @Body() body: UpdateOutlineNodeDto) {
     return this.storyBible.updateOutline(req.user.sub, projectId, nodeId, body);
+  }
+
+  @Post("outline/:nodeId/reorder")
+  reorderOutline(@Req() req: AuthenticatedRequest, @Param("projectId") projectId: string, @Param("nodeId") nodeId: string, @Body() body: ReorderOutlineNodeDto) {
+    return this.storyBible.reorderOutline(req.user.sub, projectId, nodeId, body.direction);
   }
 
   @Delete("outline/:nodeId")
