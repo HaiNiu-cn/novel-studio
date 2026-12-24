@@ -1,10 +1,10 @@
-import { HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
-import { buildChapterContinuityContext, buildProjectStoryContext } from "./story-context";
+import { buildChapterContinuityContext, buildConsistencyReviewContext, buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
@@ -84,6 +84,9 @@ export class AiTasksService implements OnModuleDestroy {
         storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents, storyMemories });
       }
       let chapterContext = "";
+      if (input.type === "CONSISTENCY_CHECK" && (!input.projectId || !input.chapterId)) {
+        throw new BadRequestException("跨章节一致性检查需要指定作品和当前章节");
+      }
       if (input.chapterId) {
         if (!input.projectId) throw new NotFoundException("章节不存在");
         const currentChapter = await tx.chapter.findFirst({
@@ -91,14 +94,25 @@ export class AiTasksService implements OnModuleDestroy {
           select: { title: true, sortOrder: true },
         });
         if (!currentChapter) throw new NotFoundException("章节不存在");
-        const previousChapter = await tx.chapter.findFirst({
-          where: { projectId: input.projectId, sortOrder: { lt: currentChapter.sortOrder } },
-          orderBy: { sortOrder: "desc" },
-          select: { title: true, content: true },
-        });
-        chapterContext = buildChapterContinuityContext(currentChapter.title, previousChapter);
+        if (input.type === "CONSISTENCY_CHECK") {
+          const otherChapters = await tx.chapter.findMany({
+            where: { projectId: input.projectId, id: { not: input.chapterId } },
+            orderBy: { sortOrder: "asc" },
+            take: 40,
+            select: { title: true, content: true, sortOrder: true },
+          });
+          chapterContext = buildConsistencyReviewContext(otherChapters);
+        } else {
+          const previousChapter = await tx.chapter.findFirst({
+            where: { projectId: input.projectId, sortOrder: { lt: currentChapter.sortOrder } },
+            orderBy: { sortOrder: "desc" },
+            select: { title: true, content: true },
+          });
+          chapterContext = buildChapterContinuityContext(currentChapter.title, previousChapter);
+        }
       }
-      const combinedContext = [storyContext, chapterContext, input.context ?? ""].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const userContext = input.type === "CONSISTENCY_CHECK" ? (input.context ?? "").slice(0, 18_000) : (input.context ?? "");
+      const combinedContext = [storyContext, chapterContext, userContext].filter(Boolean).join("\n\n").slice(0, 46_500);
       return tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
