@@ -44,7 +44,7 @@ export class ProjectsService {
         chapters: {
           orderBy: { sortOrder: "asc" },
           select: {
-            title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true,
+            id: true, title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true,
             versions: { orderBy: { version: "asc" }, select: { version: true, title: true, content: true, wordCount: true, createdAt: true } },
           },
         },
