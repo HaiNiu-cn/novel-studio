@@ -45,4 +45,10 @@ The worker reports bounded progress updates through `POST /api/internal/ai-tasks
 
 ## Provider usage telemetry
 
-When a provider returns OpenAI-compatible usage fields, the worker journals the returned model identifier, prompt/completion/total token counts, and measured request latency with the task output. Values are validated as non-negative safe integers and model identifiers are length-limited before persistence. Providers that omit usage data remain supported; the corresponding fields stay null. The task list exposes the telemetry for inspection. Monetary cost is not inferred because provider pricing varies and is not yet configured.
+When a provider returns OpenAI-compatible usage fields, the worker journals the returned model identifier, prompt/completion/total token counts, and measured request latency with the task output. Values are validated as non-negative safe integers and model identifiers are length-limited before persistence. Providers that omit usage data remain supported; the corresponding fields stay null. The task list exposes the telemetry for inspection. Monetary cost is estimated only when the user has configured both input and output USD prices per million tokens on the model configuration. Each task snapshots those prices at creation, so later price edits do not alter historical estimates. Estimates use provider-reported prompt/completion token counts and may omit cached-token, modality, discount, tax, and provider-specific rounding rules.
+
+## Chapter consistency review
+
+The writing workspace offers a **检查章节一致性** action for the selected chapter. The task compares the current chapter text with project outline/story-bible/timeline/memory references and bounded excerpts (up to 420 characters each) from up to 40 other chapters. It asks the model to distinguish confirmed contradictions from possible risks, cite the chapter evidence it used, and suggest questions or minimal fixes. It does not edit or overwrite manuscript content; the author decides whether to apply any suggestion.
+
+The review is context-limited and model-generated, not a formal proof. A missing contradiction is not a guarantee that the manuscript is consistent. Long chapters and projects may be only partially represented in the review context.
