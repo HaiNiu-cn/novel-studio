@@ -19,6 +19,7 @@ type StoryEntity = {
   description: string;
   details: string;
 };
+type ChapterOption = { id: string; title: string; sortOrder: number };
 type Tab = "outline" | "bible" | "memories";
 type EntityFilter = "ALL" | EntityType;
 const typeLabels: Record<EntityType, string> = {
@@ -30,6 +31,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   const [tab, setTab] = useState<Tab>("outline");
   const [outline, setOutline] = useState<OutlineNode[]>([]);
   const [entities, setEntities] = useState<StoryEntity[]>([]);
+  const [chapters, setChapters] = useState<ChapterOption[]>([]);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [parentId, setParentId] = useState<string | null>(null);
@@ -44,15 +46,17 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   const [error, setError] = useState("");
 
   async function load() {
-    const [outlineResponse, entityResponse] = await Promise.all([
+    const [outlineResponse, entityResponse, chapterResponse] = await Promise.all([
       fetch(`/api/projects/${encodeURIComponent(projectId)}/outline`, { cache: "no-store" }),
       fetch(`/api/projects/${encodeURIComponent(projectId)}/story-bible`, { cache: "no-store" }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/chapters`, { cache: "no-store" }),
     ]);
-    if (outlineResponse.status === 401 || entityResponse.status === 401) throw new Error("登录状态已失效，请重新登录。");
-    const [outlineData, entityData] = await Promise.all([outlineResponse.json(), entityResponse.json()]);
-    if (!outlineResponse.ok || !entityResponse.ok) throw new Error(outlineData.message || entityData.message || "故事资料加载失败");
+    if (outlineResponse.status === 401 || entityResponse.status === 401 || chapterResponse.status === 401) throw new Error("登录状态已失效，请重新登录。");
+    const [outlineData, entityData, chapterData] = await Promise.all([outlineResponse.json(), entityResponse.json(), chapterResponse.json()]);
+    if (!outlineResponse.ok || !entityResponse.ok || !chapterResponse.ok) throw new Error(outlineData.message || entityData.message || chapterData.message || "故事资料加载失败");
     setOutline(outlineData);
     setEntities(entityData);
+    setChapters(chapterData);
   }
 
   useEffect(() => {
@@ -239,7 +243,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
           <div className="story-entity-title">{entity.name}</div>
           {entity.description && <p>{entity.description}</p>}
           {entity.details && <details><summary>查看详细设定</summary><p>{entity.details}</p></details>}
-          {entity.type === "CHARACTER" && <CharacterStateManager projectId={projectId} entityId={entity.id} />}
+          {entity.type === "CHARACTER" && <CharacterStateManager projectId={projectId} entityId={entity.id} chapters={chapters} />}
           <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("编辑详细设定", entity.details); if (value !== null) void updateEntity(entity, { details: value }); }}>编辑详细设定</button>
           <div className="story-item-actions">
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改名称", entity.name); if (value?.trim()) void updateEntity(entity, { name: value.trim() }); }}>改名</button>
