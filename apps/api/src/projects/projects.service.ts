@@ -175,10 +175,14 @@ export class ProjectsService {
           })),
         });
       }
+      const visitedOutlineNodeIds = new Set<string>();
+      const outlineNodeIds = new Set(source.outlineNodes.map((node) => node.id));
       const createOutlineBranch = async (
         node: (typeof source.outlineNodes)[number],
         parentId: string | null,
       ): Promise<void> => {
+        if (visitedOutlineNodeIds.has(node.id)) return;
+        visitedOutlineNodeIds.add(node.id);
         const created = await tx.outlineNode.create({
           data: {
             projectId: duplicated.id,
@@ -195,10 +199,15 @@ export class ProjectsService {
         for (const child of children) await createOutlineBranch(child, created.id);
       };
 
+      // Treat orphaned and self-referencing nodes as roots. Then make a second
+      // pass for cyclic components that cannot be reached from a valid root.
       const roots = source.outlineNodes
-        .filter((node) => node.parentId === null)
+        .filter((node) => node.parentId === null || node.parentId === node.id || !outlineNodeIds.has(node.parentId))
         .sort((left, right) => left.sortOrder - right.sortOrder);
       for (const root of roots) await createOutlineBranch(root, null);
+      for (const node of source.outlineNodes) {
+        if (!visitedOutlineNodeIds.has(node.id)) await createOutlineBranch(node, null);
+      }
 
       if (source.timelineEvents.length) {
         await tx.timelineEvent.createMany({

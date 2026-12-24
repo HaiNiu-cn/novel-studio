@@ -34,3 +34,50 @@ test("archive returns not found for another user's or deleted project", async ()
   const service = new ProjectsService(prisma);
   await assert.rejects(() => service.update("other-user", "project-1", { status: "ARCHIVED" }), /作品不存在/);
 });
+
+
+test("duplicate preserves orphaned and cyclic outline nodes without recursion loops", async () => {
+  const createdNodes = [];
+  let nextId = 0;
+  const sourceNodes = [
+    { id: "root", parentId: null, title: "根节点", summary: "", sortOrder: 1 },
+    { id: "child", parentId: "root", title: "子节点", summary: "", sortOrder: 2 },
+    { id: "orphan", parentId: "missing-parent", title: "孤立节点", summary: "", sortOrder: 3 },
+    { id: "cycle-a", parentId: "cycle-b", title: "循环 A", summary: "", sortOrder: 4 },
+    { id: "cycle-b", parentId: "cycle-a", title: "循环 B", summary: "", sortOrder: 5 },
+    { id: "self", parentId: "self", title: "自引用节点", summary: "", sortOrder: 6 },
+  ];
+  const tx = {
+    $queryRaw: async () => [{ id: "project-1" }],
+    project: {
+      findFirst: async () => ({
+        title: "作品",
+        description: null,
+        genre: null,
+        chapters: [],
+        outlineNodes: sourceNodes,
+        storyEntities: [],
+        storyMemories: [],
+        timelineEvents: [],
+      }),
+      create: async () => ({ id: "copy-1", title: "作品（副本）", chapters: [] }),
+    },
+    outlineNode: {
+      create: async ({ data }) => {
+        createdNodes.push(data);
+        return { id: "copy-node-" + (++nextId) };
+      },
+    },
+  };
+  const service = new ProjectsService({ $transaction: (callback) => callback(tx) });
+  await service.duplicate("owner-1", "project-1");
+  assert.equal(createdNodes.length, sourceNodes.length);
+  assert.deepEqual(
+    createdNodes.map((node) => node.title).sort(),
+    sourceNodes.map((node) => node.title).sort(),
+  );
+  assert.equal(createdNodes.find((node) => node.title === "孤立节点").parentId, null);
+  assert.equal(createdNodes.find((node) => node.title === "自引用节点").parentId, null);
+  assert.ok(createdNodes.find((node) => node.title === "循环 A").parentId === null ||
+    createdNodes.find((node) => node.title === "循环 B").parentId === null);
+});
