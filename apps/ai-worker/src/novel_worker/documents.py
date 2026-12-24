@@ -81,7 +81,7 @@ def editor_content_to_text(value: str) -> str:
 
 
 @router.post("/docx/import")
-async def import_docx(file: UploadFile = File(...),  # noqa: B008 x_worker_secret: str | None = Header(default=None)):
+async def import_docx(file: UploadFile = File(...), x_worker_secret: str | None = Header(default=None)):  # noqa: B008
     require_worker_secret(x_worker_secret)
     if not file.filename or not file.filename.lower().endswith(".docx"):
         raise HTTPException(status_code=415, detail="仅支持 .docx 文件")
