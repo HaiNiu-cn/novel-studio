@@ -190,6 +190,7 @@ export function Dashboard() {
         <div>
           <div className="nav-label">管理</div>
           <Link className="nav-item" href="/settings/models">⌘ <span>模型与连接</span></Link>
+          <Link className="nav-item" href="/settings/billing">＄ <span>套餐与用量</span></Link>
           <Link className="nav-item" href="/settings/bridge">⇄ <span>Local Bridge</span></Link>
           <Link className="nav-item" href="/settings/sessions">♙ <span>登录设备</span></Link>
           <Link className="nav-item" href="/settings/audit">◷ <span>操作审计</span></Link>
