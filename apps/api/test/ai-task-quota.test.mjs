@@ -31,6 +31,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
   const service = Object.create(AiTasksService.prototype);
   service.prisma = prisma;
   service.models = { getForTask: async () => ({ id: "model-1" }) };
+  service.plans = { getLimits: () => ({ key: "free", maxActiveTasks: 3, maxTasksPerHour: 30, monthlyTokenLimit: 0 }) };
   service.redis = { eval: async (...args) => { calls.queue.push(args); return queueResult; } };
   return { service, calls };
 }
@@ -39,7 +40,7 @@ const input = { type: "CONTINUE", prompt: "continue", projectId: "project-1" };
 
 test("AI task creation enforces the per-user active task limit under an owner lock", async () => {
   const { service, calls } = makeCreateService({ counts: [3] });
-  await assert.rejects(() => service.create("owner-1", input), /同时执行的 AI 任务不能超过 3 个/);
+  await assert.rejects(() => service.create("owner-1", input), /当前套餐同时执行的 AI 任务不能超过 3 个/);
   assert.equal(calls.locks.length, 1);
   assert.equal(calls.counts.length, 1);
   assert.equal(calls.creates.length, 0);
@@ -48,7 +49,7 @@ test("AI task creation enforces the per-user active task limit under an owner lo
 
 test("AI task creation enforces the rolling hourly submission limit", async () => {
   const { service, calls } = makeCreateService({ counts: [0, 30] });
-  await assert.rejects(() => service.create("owner-1", input), /每小时最多提交 30 个 AI 任务/);
+  await assert.rejects(() => service.create("owner-1", input), /当前套餐每小时最多提交 30 个 AI 任务/);
   assert.equal(calls.creates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
