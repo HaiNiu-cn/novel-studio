@@ -195,8 +195,7 @@ export class BillingService {
           // checkout.session.completed confirms checkout, not the subscription's
           // authoritative lifecycle state. Never downgrade a newer active/past-due
           // subscription update back to "incomplete" when events arrive out of order.
-          const preserveProviderState = Boolean(sameSubscription && existing &&
-            !["inactive", "incomplete", "incomplete_expired"].includes(existing.status));
+          const preserveProviderState = Boolean(sameSubscription && existing);
           const planKey = preserveProviderState ? existing!.planKey : plan?.key ?? "free";
           const status = preserveProviderState ? existing!.status : "incomplete";
           const providerUpdatedAt = eventCreatedAt ?? existing?.providerUpdatedAt ?? null;
