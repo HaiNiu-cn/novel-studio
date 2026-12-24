@@ -12,7 +12,7 @@ const { AuthModule } = require("../dist/auth/auth.module.js");
 const { AuthRateLimitGuard } = require("../dist/auth/auth-rate-limit.guard.js");
 const { PrismaService } = require("../dist/prisma/prisma.service.js");
 
-test("real HTTP auth flow persists accounts and rotates/revokes database sessions", { timeout: 45_000 }, async () => {
+test("real HTTP auth flow persists accounts and rotates/revokes database sessions", { timeout: 45_000, skip: !process.env.DATABASE_URL }, async () => {
   const email = `e2e-${randomBytes(12).toString("hex")}@example.test`;
   const password = "e2e-long-password-123";
   const moduleRef = await Test.createTestingModule({ imports: [AuthModule] })
