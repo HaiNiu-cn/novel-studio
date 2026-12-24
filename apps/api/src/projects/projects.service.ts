@@ -232,12 +232,12 @@ export class ProjectsService {
         select: { id: true },
       });
       for (const [index, raw] of parsed.chapters.entries()) {
-        if (!isRecord(raw) || typeof raw.title !== "string" || typeof raw.content !== "string") {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw) || typeof (raw as any).title !== "string" || typeof (raw as any).content !== "string") {
           throw new BadRequestException("DOCX 章节数据无效");
         }
         await tx.chapter.create({
-          data: { projectId: project.id, title: raw.title.slice(0, 160), content: raw.content,
-            sortOrder: index, wordCount: Array.from(raw.content.replace(/\\s/g, "")).length },
+          data: { projectId: project.id, title: (raw as any).title.slice(0, 160), content: (raw as any).content,
+            sortOrder: index, wordCount: Array.from((raw as any).content.replace(/\\s/g, "")).length },
         });
       }
       return tx.project.findUnique({ where: { id: project.id }, select: projectSummary });
