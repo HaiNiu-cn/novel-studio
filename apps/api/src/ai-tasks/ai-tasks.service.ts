@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
-import { buildChapterContinuityContext, buildConsistencyReviewContext, buildProjectStoryContext } from "./story-context";
+import { buildChapterContinuityContext, buildRelevantConsistencyContext, buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
@@ -107,8 +107,10 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         throw new HttpException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
       }
       let storyContext = "";
+      let projectChapterContext = "";
+      const relevanceQuery = [input.prompt, input.context ?? ""].join("\n").slice(0, 8_000);
       if (input.projectId) {
-        const [outlineNodes, storyEntities, timelineEvents, storyMemories] = await Promise.all([
+        const [outlineNodes, storyEntities, timelineEvents, storyMemories, projectChapters] = await Promise.all([
           tx.outlineNode.findMany({
             where: { projectId: input.projectId },
             orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -119,7 +121,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
             where: { projectId: input.projectId },
             orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
             take: 60,
-            select: { type: true, name: true, description: true, details: true, sortOrder: true },
+            select: { type: true, name: true, description: true, details: true, sortOrder: true, states: { orderBy: { sortOrder: "asc" }, take: 12, select: { label: true, description: true, sortOrder: true, chapter: { select: { title: true } } } } },
           }),
           tx.timelineEvent.findMany({
             where: { projectId: input.projectId },
@@ -130,11 +132,21 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
           tx.storyMemory.findMany({
             where: { projectId: input.projectId },
             orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
-            take: 60,
+            take: 500,
             select: { type: true, status: true, title: true, content: true, sortOrder: true },
           }),
+          tx.chapter.findMany({
+            where: { projectId: input.projectId },
+            orderBy: { sortOrder: "desc" },
+            take: 200,
+            select: { id: true, title: true, content: true, sortOrder: true },
+          }),
         ]);
-        storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents, storyMemories });
+        storyContext = buildProjectStoryContext({ outlineNodes, storyEntities, timelineEvents, storyMemories, relevanceQuery });
+        projectChapterContext = buildRelevantConsistencyContext(
+          projectChapters.filter((chapter) => chapter.id !== input.chapterId),
+          relevanceQuery,
+        );
       }
       let chapterContext = "";
       if (input.type === "CONSISTENCY_CHECK" && (!input.projectId || !input.chapterId)) {
@@ -148,24 +160,22 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         });
         if (!currentChapter) throw new NotFoundException("章节不存在");
         if (input.type === "CONSISTENCY_CHECK") {
-          const otherChapters = await tx.chapter.findMany({
-            where: { projectId: input.projectId, id: { not: input.chapterId } },
-            orderBy: { sortOrder: "asc" },
-            take: 40,
-            select: { title: true, content: true, sortOrder: true },
-          });
-          chapterContext = buildConsistencyReviewContext(otherChapters);
+          chapterContext = projectChapterContext;
         } else {
           const previousChapter = await tx.chapter.findFirst({
             where: { projectId: input.projectId, sortOrder: { lt: currentChapter.sortOrder } },
             orderBy: { sortOrder: "desc" },
             select: { title: true, content: true },
           });
-          chapterContext = buildChapterContinuityContext(currentChapter.title, previousChapter);
+          chapterContext = [buildChapterContinuityContext(currentChapter.title, previousChapter), projectChapterContext].filter(Boolean).join("\n\n");
         }
       }
       const userContext = input.type === "CONSISTENCY_CHECK" ? (input.context ?? "").slice(0, 18_000) : (input.context ?? "");
-      const combinedContext = [storyContext, chapterContext, userContext].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const combinedContext = [
+        userContext.slice(0, 24_000),
+        storyContext.slice(0, 12_000),
+        (chapterContext || projectChapterContext).slice(0, 10_000),
+      ].filter(Boolean).join("\n\n").slice(0, 46_500);
       const task = await tx.aITask.create({
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },

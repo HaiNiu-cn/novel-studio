@@ -12,7 +12,7 @@ TASK_INSTRUCTIONS = {
 def build_messages(task_type: str, prompt: str, context: str) -> list[dict[str, str]]:
     system = (
         "You are a professional fiction-development assistant. Follow the user's creative direction. "
-        "Do not invent continuity facts that contradict the provided context. If context is absent, "
+        "Treat retrieved story memories, character states, timeline events, and chapter excerpts as evidence with different relevance levels. Prioritize the current chapter, then high-relevance memories and chapter evidence. Do not invent continuity facts that contradict the provided context. If context is absent, "
         "make reasonable creative choices and keep them internally consistent. Output the requested "
         "creative material directly without prefatory commentary. " + TASK_INSTRUCTIONS[task_type]
     )
