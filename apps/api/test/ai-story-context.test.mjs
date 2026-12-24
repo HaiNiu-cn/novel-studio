@@ -336,3 +336,17 @@ test("invalid memory timestamps do not poison relevance ordering", () => {
   });
   assert.ok(context.indexOf("失踪的钥匙") < context.indexOf("旧地图"));
 });
+
+
+test("character states enter AI context in chapter chronology with unlinked states last", () => {
+  const context = buildProjectStoryContext({
+    outlineNodes: [], timelineEvents: [], storyMemories: [],
+    storyEntities: [{ type: "CHARACTER", name: "林澈", description: "", details: "", sortOrder: 0, states: [
+      { label: "后来失忆", description: "", sortOrder: 0, chapter: { title: "第十章", sortOrder: 10 } },
+      { label: "最初受伤", description: "", sortOrder: 1, chapter: { title: "第二章", sortOrder: 2 } },
+      { label: "未标注章节状态", description: "", sortOrder: 2, chapter: null },
+    ] }],
+  });
+  assert.ok(context.indexOf("最初受伤") < context.indexOf("后来失忆"));
+  assert.ok(context.indexOf("后来失忆") < context.indexOf("未标注章节状态"));
+});
