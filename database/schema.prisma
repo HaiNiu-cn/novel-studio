@@ -69,6 +69,24 @@ model User {
   projects     Project[]
   modelConfigs ModelConfig[]
   aiTasks      AITask[]
+  sessions     Session[]
+}
+
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String   @unique
+  familyId         String
+  userAgent        String?  @db.VarChar(500)
+  ipAddress        String?  @db.VarChar(64)
+  createdAt        DateTime @default(now())
+  lastUsedAt       DateTime @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  @@index([userId, revokedAt, expiresAt])
+  @@index([familyId])
 }
 
 model Project {
