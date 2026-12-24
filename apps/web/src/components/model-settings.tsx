@@ -108,7 +108,7 @@ export function ModelSettings() {
         <label>输出价格（USD / 百万 tokens，可选）<input type="number" min="0" max="999999.999999" step="0.000001" value={outputPricePerMillion} onChange={(e) => setOutputPricePerMillion(e.target.value)} placeholder="例如 0.60" /></label>
         <p className="quiet">价格由你根据服务商当前报价填写；留空则只记录 Token 用量，不估算费用。历史任务会保留提交时的价格快照。</p>
         <label>API Key{provider !== "openai-compatible" && <span className="quiet">（本地 Ollama 无需填写；vLLM 按需填写）</span>}<input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required={provider === "openai-compatible"} minLength={provider === "openai-compatible" ? 8 : 0} maxLength={500} autoComplete="off" placeholder={provider === "openai-compatible" ? "输入云端模型 API Key" : "可选，仅用于本地 vLLM"} /></label>
-        <button type="button" className="secondary-button" onClick={() => void testConnection()} disabled={testing || (provider === "openai-compatible" && !apiKey) || !baseUrl || !model}>{testing ? "正在测试连接…" : "测试模型连接"}</button>
+        <button type="button" className="secondary-button" onClick={() => void testConnection()} disabled={testing || (provider === "openai-compatible" && !apiKey) || !baseUrl || !model}>{testing ? "正在测试连接…" : provider === "openai-compatible" ? "测试模型连接" : "查看本地连接说明"}</button>
         {connectionMessage && <p className={connectionOk ? "form-success" : "form-error"} role="status">{connectionMessage}</p>}
         <label className="checkbox-label"><input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />设为默认模型</label>
         {error && <p className="form-error">{error}</p>}{success && <p className="form-success">{success}</p>}
