@@ -149,7 +149,7 @@ model OutlineNode {
   projectId String
   project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   parentId  String?
-  parent    OutlineNode?  @relation("OutlineTree", fields: [parentId], references: [id], onDelete: Cascade)
+  parent    OutlineNode?  @relation("OutlineTree", fields: [parentId], references: [id], onDelete: SetNull)
   children  OutlineNode[] @relation("OutlineTree")
   title     String
   summary   String        @default("") @db.Text
