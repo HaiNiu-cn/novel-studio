@@ -73,7 +73,7 @@ export class ModelsService {
   async testConnection(input: TestModelConnectionDto) {
     const baseUrl = await this.validateBaseUrl(input.baseUrl);
     const url = new URL(baseUrl);
-    const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
+    const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const addresses = isIP(hostname) ? [{ address: hostname }] : await lookup(hostname, { all: true, verbatim: true });
     if (!addresses.length || (process.env.NODE_ENV === "production" && addresses.some(({ address }) => !isPublicAddress(address)))) {
       throw new BadRequestException("模型服务地址无法解析为安全的公网 IP");
@@ -82,7 +82,7 @@ export class ModelsService {
     const pinnedLookup = ((_host: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
       callback(null, selectedAddress, isIP(selectedAddress));
     }) as unknown as LookupFunction;
-    const basePath = url.pathname.replace(/\\/$/, "");
+    const basePath = url.pathname.replace(/\/$/, "");
     const requestPath = basePath.endsWith("/models") ? basePath : `${basePath}/models`;
     const requestOptions = {
       hostname,
