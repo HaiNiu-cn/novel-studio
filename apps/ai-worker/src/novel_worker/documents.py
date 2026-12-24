@@ -63,7 +63,7 @@ class _EditorHtmlText(HTMLParser):
         if self.skip_depth:
             return
         if tag in self.BLOCK_TAGS:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data: str):
         if not self.skip_depth:
