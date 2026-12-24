@@ -29,7 +29,7 @@ type TaskDetail = { input: { prompt?: string; context?: string } | null; output:
 const statusLabels: Record<TaskStatus, string> = {
   QUEUED: "排队中", RUNNING: "生成中", COMPLETED: "已完成", FAILED: "失败", CANCELLED: "已取消",
 };
-const typeLabels: Record<string, string> = { CONTINUE: "续写", POLISH: "润色", EXPAND: "扩写" };
+const typeLabels: Record<string, string> = { CONTINUE: "续写", POLISH: "润色", EXPAND: "扩写", CONSISTENCY_CHECK: "一致性检查" };
 
 export function AiTaskCenter() {
   const router = useRouter();
