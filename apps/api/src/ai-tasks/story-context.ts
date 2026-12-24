@@ -98,11 +98,14 @@ export function buildProjectStoryContext(input: {
           (memory.status === "ACTIVE" ? 2 : 0) +
           (memory.type === "FORESHADOWING" && memory.status === "ACTIVE" ? 2 : 0) + recency,
       };
-    }).sort((a, b) => b.score - a.score ||
-      (b.memory.updatedAt ? new Date(b.memory.updatedAt).getTime() : 0) -
-        (a.memory.updatedAt ? new Date(a.memory.updatedAt).getTime() : 0) ||
+    }).sort((a, b) => {
+      const aTime = a.memory.updatedAt ? new Date(a.memory.updatedAt).getTime() : 0;
+      const bTime = b.memory.updatedAt ? new Date(b.memory.updatedAt).getTime() : 0;
+      const recentDifference = (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      return b.score - a.score || recentDifference ||
       a.memory.type.localeCompare(b.memory.type) ||
-      a.memory.sortOrder - b.memory.sortOrder || a.index - b.index);
+      a.memory.sortOrder - b.memory.sortOrder || a.index - b.index;
+    });
     for (const { memory } of rankedMemories.slice(0, MAX_ITEMS_PER_SECTION)) {
       const kind = memory.type === "FORESHADOWING" ? "伏笔" : "故事记忆";
       const status = memory.status === "RESOLVED" ? "已回收" : "未解决";
