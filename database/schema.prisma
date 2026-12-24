@@ -149,6 +149,11 @@ model AITask {
   status      AITaskStatus @default(PENDING)
   progress    Int          @default(0)
   phase       String       @default("排队中")
+  providerModel String?
+  promptTokens Int?
+  completionTokens Int?
+  totalTokens Int?
+  latencyMs   Int?
   input       Json
   output      Json?
   retryCount  Int          @default(0)

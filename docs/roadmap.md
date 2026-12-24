@@ -32,7 +32,8 @@
 - [x] Add persisted monotonic task progress and phase reporting from the worker, surfaced in the task center.
 - Add automatic retry policy.
 - Add provider-side idempotency and close the remaining crash window between provider response and PostgreSQL result-journal persistence.
-- Add provider connectivity tests, cost accounting, and model usage telemetry.
+- [x] Record provider model, token usage, and request latency for completed AI tasks and display telemetry in the task center.
+- Add provider connectivity tests and cost accounting.
 - Implement the Local Bridge pairing protocol and Ollama/vLLM inference with explicit per-operation user authorization.
 
 ### Long-form story intelligence

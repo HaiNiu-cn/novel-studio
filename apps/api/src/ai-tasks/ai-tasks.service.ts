@@ -194,11 +194,11 @@ export class AiTasksService implements OnModuleDestroy {
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, progress: true, phase: true, providerModel: true, promptTokens: true, completionTokens: true, totalTokens: true, latencyMs: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
@@ -213,12 +213,22 @@ export class AiTasksService implements OnModuleDestroy {
     return { ...task, updateApplied: result.count === 1 };
   }
   async workerUpdate(id: string, status: "RUNNING" | "COMPLETED" | "FAILED", output?: unknown, error?: string) {
+    const outputRecord = output && typeof output === "object" && !Array.isArray(output) ? output as Record<string, unknown> : {};
+    const usage = outputRecord.usage && typeof outputRecord.usage === "object" && !Array.isArray(outputRecord.usage) ? outputRecord.usage as Record<string, unknown> : {};
+    const safeInteger = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
     const result = await this.prisma.aITask.updateMany({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
       data: {
         status,
         ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
-        ...(output !== undefined ? { output: output as object } : {}),
+        ...(output !== undefined ? {
+          output: output as object,
+          ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),
+          ...(safeInteger(usage.prompt_tokens) !== undefined ? { promptTokens: safeInteger(usage.prompt_tokens) } : {}),
+          ...(safeInteger(usage.completion_tokens) !== undefined ? { completionTokens: safeInteger(usage.completion_tokens) } : {}),
+          ...(safeInteger(usage.total_tokens) !== undefined ? { totalTokens: safeInteger(usage.total_tokens) } : {}),
+          ...(safeInteger(outputRecord.latencyMs) !== undefined ? { latencyMs: safeInteger(outputRecord.latencyMs) } : {}),
+        } : {}),
         ...(error ? { error: error.slice(0, 2000) } : {}),
       },
     });

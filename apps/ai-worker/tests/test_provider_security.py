@@ -3,7 +3,8 @@ import socket
 
 import pytest
 
-from novel_worker.provider import _pin_public_provider_url, validate_provider_url
+from novel_worker.provider import _pin_public_provider_url, generate, validate_provider_url
+from novel_worker.schemas import TaskPayload
 
 
 @pytest.mark.parametrize(
@@ -84,3 +85,49 @@ def test_development_allows_local_http_model(monkeypatch):
         asyncio.run(validate_provider_url("http://127.0.0.1:11434/v1"))
         == "http://127.0.0.1:11434/v1"
     )
+
+def test_generate_returns_provider_usage_and_measured_latency(monkeypatch):
+    monkeypatch.setenv("NODE_ENV", "development")
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "model": "provider-model-v2",
+                "choices": [{"message": {"content": "generated text"}}],
+                "usage": {"prompt_tokens": 11, "completion_tokens": 19, "total_tokens": 30},
+            }
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured["client"] = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, **kwargs):
+            captured["url"] = url
+            return FakeResponse()
+
+    monkeypatch.setattr("novel_worker.provider.httpx.AsyncClient", FakeClient)
+    payload = TaskPayload.model_validate({
+        "taskId": "task-1",
+        "type": "CONTINUE",
+        "prompt": "continue",
+        "model": {"baseUrl": "https://model.example/v1", "model": "requested-model", "apiKey": "secret"},
+    })
+    result = asyncio.run(generate(payload))
+
+    assert result["text"] == "generated text"
+    assert result["model"] == "provider-model-v2"
+    assert result["usage"]["total_tokens"] == 30
+    assert isinstance(result["latencyMs"], int)
+    assert result["latencyMs"] >= 0
+    assert captured["url"] == "https://model.example/v1/chat/completions"
+

@@ -130,3 +130,5 @@ The AI worker is in `apps/ai-worker`. Run it with `uvicorn novel_worker.main:app
 - Character-state endpoints are nested under a story-bible character entity; every operation verifies the entity type and project ownership, and any linked chapter must belong to that same project.
 
 - `POST /api/internal/ai-tasks/:id/progress` is restricted to the worker shared secret; it accepts progress from 0–99 only while a task is running and cannot overwrite a higher persisted progress value.
+
+- AI task list/detail responses may include `providerModel`, `promptTokens`, `completionTokens`, `totalTokens`, and `latencyMs`; fields remain null when a provider omits usage data. These are telemetry values, not a billing calculation.
