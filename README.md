@@ -31,35 +31,45 @@ The web app is served at http://localhost:3000. The API readiness endpoint is ht
 
 ## Current implementation
 
-- Email/password registration and login with 15-minute JWT access tokens.
-- Redis-backed registration and login rate limits.
-- User-scoped project, chapter, outline, and story-bible APIs; Tiptap rich-text editing with debounced autosave, transactional version restore, optimistic concurrency, and serialized chapter creation.
-- Encrypted model configuration using AES-256-GCM.
-- Redis Streams AI task dispatch with pending-message recovery, task locks, terminal-state protection, authenticated cancellation, explicit retry, per-user concurrency/hourly quotas, an AI task history center with prompt/context/result inspection, and a PostgreSQL result journal to avoid repeat provider calls after completion-callback failures.
-- Python worker for OpenAI-compatible non-streaming chat completions, safe bounded provider retries, and evidence-oriented chapter consistency reviews.
-- Optional user-configured input/output token prices, per-task price snapshots, and estimated USD cost reporting.
-- Production startup configuration checks, provider DNS/IP validation, and safer local Compose defaults.
+- Email/password authentication with short-lived access tokens, rotating refresh-token sessions, device/session management, logout revocation, and email-based account recovery.
+- Redis-backed authentication rate limits and account-scoped authorization.
+- User-scoped projects, chapters, outlines, and story-bible APIs; Tiptap editing, autosave, version history, optimistic concurrency, and transactional mutations.
+- Markdown export, DOCX import/export, and versioned complete-project JSON backup export/import with chapter-reference remapping and bounded validation.
+- AES-256-GCM encrypted model credentials for cloud and local providers.
+- Redis Streams AI dispatch, durable outbox recovery, task locks, cancellation, retry, per-plan concurrency/hourly limits, monthly token reservations, and usage/cost reporting.
+- Long-form story memory retrieval with chapter provenance, character/entity state tracking, and cross-chapter consistency context.
+- Python worker for OpenAI-compatible cloud models and an optional outbound Local Bridge for Ollama/vLLM on loopback-only endpoints.
+- Stripe Checkout/Billing Portal integration, signed subscription webhooks, configurable Free/Creator/Studio entitlements, and monthly usage reporting. Paid plans remain hidden until Stripe price IDs and explicit quota configuration are supplied.
+- Authenticated audit events for security-relevant write operations.
+- Production API/web Dockerfiles, Compose topology, readiness/liveness checks, and deployment/backup guidance.
 
-Refresh-token rotation, account recovery, email verification, billing, audit events, advanced provenance-aware story-memory retrieval, Local Bridge, robust DOCX/project-archive import/export, and production deployment automation remain follow-up work. See [docs/roadmap.md](docs/roadmap.md) and [docs/security.md](docs/security.md).
+## Architecture and operations
+
+See [docs/architecture.md](docs/architecture.md), [docs/data-model.md](docs/data-model.md), [docs/api-conventions.md](docs/api-conventions.md), [docs/security.md](docs/security.md), [docs/roadmap.md](docs/roadmap.md), [docs/story-planning.md](docs/story-planning.md), [docs/ai-task-lifecycle.md](docs/ai-task-lifecycle.md), [docs/BILLING.md](docs/BILLING.md), and [docs/PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md).
 
 ## AI model setup
 
 1. Generate a dedicated 32-byte encryption key:
    `python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"`
-2. Set `MODEL_SECRET_ENCRYPTION_KEY` and a separate high-entropy `AI_WORKER_SHARED_SECRET` in the API and worker environments.
-3. Start PostgreSQL, Redis, the API, and the worker.
-4. Sign in, create a model configuration through `POST /api/models`, then submit a task through `POST /api/ai-tasks`.
+2. Set `MODEL_SECRET_ENCRYPTION_KEY` and a separate high-entropy `AI_WORKER_SHARED_SECRET`.
+3. For cloud providers, configure an OpenAI-compatible HTTPS endpoint in Model Settings. For local Ollama/vLLM, create a Local Bridge credential, install the client from [apps/local-bridge](apps/local-bridge/README.md), and keep the client running.
+4. Submit a writing or analysis task. Local-provider tasks are only accepted while an authenticated Bridge has checked in recently.
 
-The worker currently supports OpenAI-compatible non-streaming chat completions. Model credentials are encrypted at rest and are never included in model configuration API responses. Redis stream entries contain only an opaque task ID; after authenticating with `AI_WORKER_SHARED_SECRET`, the worker fetches the prompt, context, and provider credential from a private internal API endpoint. Keep API-to-worker traffic on a private network and use TLS in production.
+Cloud model credentials are encrypted at rest and never included in model configuration API responses. Redis stream entries contain only opaque task IDs; the cloud worker fetches task payloads through authenticated internal APIs. Local Bridge credentials are hashed at rest and can be revoked. The Bridge initiates outbound API connections and only contacts loopback model endpoints; the cloud never directly connects to the user's machine.
 
-In production, model endpoints must use public HTTPS. The API and worker validate DNS answers against non-public IP ranges, but DNS validation does not eliminate rebinding races; enforce outbound firewall/network policies that block private, loopback, link-local, reserved, multicast, and cloud metadata destinations.
+For production, enforce outbound firewall/network policies that block private, loopback, link-local, reserved, multicast, and cloud metadata destinations for cloud-provider requests. See [docs/PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md).
 
 ## Tests and checks
 
 ```bash
 pnpm typecheck
 pnpm build
+pnpm --filter @novel-studio/api test
 cd apps/ai-worker
+pip install -e ".[dev]"
+pytest
+ruff check src tests
+cd ../local-bridge
 pip install -e ".[dev]"
 pytest
 ruff check src tests
