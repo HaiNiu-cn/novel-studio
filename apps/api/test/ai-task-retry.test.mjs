@@ -5,12 +5,12 @@ import { test } from "node:test";
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
-function makeService({ updateResults = [{ count: 1 }], task = { id: "task-1", status: "QUEUED", retryCount: 1 }, queueResult = "1-0" } = {}) {
+function makeService({ updateResults = [{ count: 1 }], task = { id: "task-1", status: "QUEUED", retryCount: 1 }, queueResult = "1-0", activeCount = 0 } = {}) {
   const calls = { updates: [], find: [], queue: [] };
   const aITask = {
     updateMany: async (args) => { calls.updates.push(args); return updateResults.shift() ?? { count: 0 }; },
     findFirst: async (args) => { calls.find.push(args); return task; },
-    count: async () => 0,
+    count: async () => activeCount,
   };
   const tx = { $queryRaw: async () => [{ id: "owner-1" }], aITask };
   const prisma = { aITask, $transaction: async (callback) => callback(tx) };
@@ -72,5 +72,12 @@ test("retry is capped after three attempts for one task", async () => {
   });
   const result = await service.retry("owner-1", "task-1");
   assert.deepEqual(result, { id: "task-1", status: "FAILED", retried: false, retryLimitReached: true });
+  assert.equal(calls.queue.length, 0);
+});
+
+test("retry respects the per-user active task limit", async () => {
+  const { service, calls } = makeService({ activeCount: 3 });
+  await assert.rejects(() => service.retry("owner-1", "task-1"), /同时执行的 AI 任务不能超过 3 个/);
+  assert.equal(calls.updates.length, 0);
   assert.equal(calls.queue.length, 0);
 });
