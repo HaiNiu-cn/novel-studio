@@ -55,20 +55,28 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   const orderedOutline = useMemo(() => {
-    const depth = (node: OutlineNode) => {
-      let value = 0;
-      let parent = node.parentId;
-      const seen = new Set([node.id]);
-      while (parent && value < 20 && !seen.has(parent)) {
-        seen.add(parent);
-        const found = outline.find((item) => item.id === parent);
-        if (!found) break;
-        value += 1;
-        parent = found.parentId;
+    const children = new Map<string | null, OutlineNode[]>();
+    for (const node of outline) {
+      const siblings = children.get(node.parentId) ?? [];
+      siblings.push(node);
+      children.set(node.parentId, siblings);
+    }
+    for (const siblings of children.values()) siblings.sort((a, b) => a.sortOrder - b.sortOrder);
+    const result: Array<OutlineNode & { depth: number }> = [];
+    const visited = new Set<string>();
+    const visit = (parentId: string | null, depth: number) => {
+      for (const node of children.get(parentId) ?? []) {
+        if (visited.has(node.id)) continue;
+        visited.add(node.id);
+        result.push({ ...node, depth });
+        visit(node.id, Math.min(depth + 1, 20));
       }
-      return value;
     };
-    return [...outline].sort((a, b) => a.sortOrder - b.sortOrder).map((node) => ({ ...node, depth: depth(node) }));
+    visit(null, 0);
+    for (const node of [...outline].sort((a, b) => a.sortOrder - b.sortOrder)) {
+      if (!visited.has(node.id)) result.push({ ...node, depth: 0 });
+    }
+    return result;
   }, [outline]);
 
   async function createOutline(event: React.FormEvent) {
@@ -88,7 +96,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
 
-  async function updateNode(node: OutlineNode, patch: Partial<Pick<OutlineNode, "title" | "summary">>) {
+  async function updateNode(node: OutlineNode, patch: Partial<Pick<OutlineNode, "title" | "summary" | "sortOrder">>) {
     setBusy(true); setError("");
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}`, {
@@ -101,6 +109,18 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
     finally { setBusy(false); }
   }
 
+  async function moveNode(node: OutlineNode, direction: "UP" | "DOWN") {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/outline/${encodeURIComponent(node.id)}/reorder`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ direction }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "调整大纲顺序失败");
+      if (data.moved) await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "调整大纲顺序失败"); }
+    finally { setBusy(false); }
+  }
   async function deleteNode(node: OutlineNode) {
     if (!window.confirm(`删除「${node.title}」？其子节点会保留并提升为根节点。`)) return;
     setBusy(true); setError("");
