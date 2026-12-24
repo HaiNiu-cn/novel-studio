@@ -184,22 +184,31 @@ export class BillingService {
       if (typeof userId === "string" && customerId && subscriptionId) {
         const existing = await this.prisma.subscription.findUnique({
           where: { userId },
-          select: { status: true, providerSubscriptionId: true },
+          select: { status: true, planKey: true, providerSubscriptionId: true, providerUpdatedAt: true },
         });
+        if (isStale(existing)) return { ignored: true, stale: true };
+        const sameSubscription = existing?.providerSubscriptionId === subscriptionId;
         const replaceable = !existing || ["canceled", "inactive", "unpaid", "incomplete_expired"].includes(existing.status);
-        if (replaceable || existing?.providerSubscriptionId === subscriptionId) {
+        if (replaceable || sameSubscription) {
           const requestedPlan = object.metadata?.planKey;
           const plan = this.plans.listPlans().find((item) => item.key === requestedPlan);
+          // checkout.session.completed confirms checkout, not the subscription's
+          // authoritative lifecycle state. Never downgrade a newer active/past-due
+          // subscription update back to "incomplete" when events arrive out of order.
+          const preserveProviderState = Boolean(sameSubscription && existing);
+          const planKey = preserveProviderState ? existing!.planKey : plan?.key ?? "free";
+          const status = preserveProviderState ? existing!.status : "incomplete";
+          const providerUpdatedAt = eventCreatedAt ?? existing?.providerUpdatedAt ?? null;
           await this.prisma.subscription.upsert({
             where: { userId },
             create: {
               userId, provider: "stripe", providerCustomerId: customerId,
-              providerSubscriptionId: subscriptionId, planKey: plan?.key ?? "free",
-              status: "incomplete", providerUpdatedAt: eventCreatedAt,
+              providerSubscriptionId: subscriptionId, planKey,
+              status, providerUpdatedAt,
             },
             update: {
               providerCustomerId: customerId, providerSubscriptionId: subscriptionId,
-              planKey: plan?.key ?? "free", status: "incomplete", providerUpdatedAt: eventCreatedAt,
+              planKey, status, providerUpdatedAt,
             },
           });
         }
