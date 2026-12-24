@@ -45,7 +45,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.api
-    env_file: .env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-novel_studio}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-novel_studio}
@@ -94,7 +93,6 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     init: true
-    env_file: .env
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://api:4000
@@ -117,7 +115,6 @@ services:
       dockerfile: Dockerfile.web
     restart: unless-stopped
     init: true
-    env_file: .env
     environment:
       NODE_ENV: production
       PORT: "3000"
