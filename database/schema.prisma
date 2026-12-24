@@ -164,6 +164,7 @@ model AITask {
   output      Json?
   retryCount  Int          @default(0)
   idempotencyKey String?   @db.VarChar(128)
+  queueOutbox  AITaskOutbox?
   error       String?      @db.Text
   createdAt   DateTime     @default(now())
   startedAt   DateTime?
@@ -248,4 +249,18 @@ model StoryMemory {
   updatedAt   DateTime          @updatedAt
   @@index([projectId, type, status, sortOrder])
   @@index([chapterId])
+}
+
+
+model AITaskOutbox {
+  id            String    @id @default(cuid())
+  taskId        String    @unique
+  task          AITask    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  lastError     String?   @db.VarChar(500)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  @@index([deliveredAt, nextAttemptAt, createdAt])
 }

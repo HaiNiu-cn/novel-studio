@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -20,13 +20,59 @@ return redis.call("XADD", KEYS[1], "*", "payload", ARGV[2])
 `;
 
 @Injectable()
-export class AiTasksService implements OnModuleDestroy {
+export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   private readonly redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: 2 });
+
+  private dispatchTimer?: NodeJS.Timeout;
+  private dispatching = false;
 
   constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
 
+  onModuleInit() {
+    void this.dispatchOutbox();
+    this.dispatchTimer = setInterval(() => void this.dispatchOutbox(), 1_000);
+    this.dispatchTimer.unref?.();
+  }
+
   async onModuleDestroy() {
+    if (this.dispatchTimer) clearInterval(this.dispatchTimer);
     this.redis.disconnect();
+  }
+
+  private async dispatchOutbox() {
+    if (this.dispatching) return;
+    this.dispatching = true;
+    try {
+      const entries = await this.prisma.aITaskOutbox.findMany({
+        where: { deliveredAt: null, nextAttemptAt: { lte: new Date() } },
+        orderBy: { createdAt: "asc" },
+        take: 20,
+        select: { id: true, taskId: true, nextAttemptAt: true, attempts: true },
+      });
+      for (const entry of entries) {
+        const leaseUntil = new Date(Date.now() + 30_000);
+        const claimed = await this.prisma.aITaskOutbox.updateMany({
+          where: { id: entry.id, deliveredAt: null, nextAttemptAt: entry.nextAttemptAt },
+          data: { nextAttemptAt: leaseUntil, attempts: { increment: 1 } },
+        });
+        if (claimed.count !== 1) continue;
+        try {
+          const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: entry.taskId }));
+          if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
+          await this.prisma.aITaskOutbox.updateMany({ where: { id: entry.id, deliveredAt: null }, data: { deliveredAt: new Date(), lastError: null } });
+        } catch (error) {
+          const delaySeconds = Math.min(300, 2 ** Math.min(entry.attempts, 8));
+          await this.prisma.aITaskOutbox.updateMany({
+            where: { id: entry.id, deliveredAt: null, nextAttemptAt: leaseUntil },
+            data: { nextAttemptAt: new Date(Date.now() + delaySeconds * 1_000), lastError: error instanceof Error ? error.message.slice(0, 500) : "Queue delivery failed" },
+          });
+        }
+      }
+    } catch (error) {
+      console.error("AI task outbox dispatch failed", error);
+    } finally {
+      this.dispatching = false;
+    }
   }
 
   private async lockOwner(tx: Prisma.TransactionClient, ownerId: string) {
@@ -124,25 +170,11 @@ export class AiTasksService implements OnModuleDestroy {
         data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
+      await tx.aITaskOutbox.create({ data: { taskId: task.id } });
       return { task, deduplicated: false };
     });
     const { task } = outcome;
     if (outcome.deduplicated) return { ...task, deduplicated: true };
-    try {
-      // Queue messages contain only an opaque task ID. Provider credentials and
-      // manuscript context are fetched over the authenticated internal API.
-      const queuedId = await this.redis.eval(
-        ENQUEUE_TASK_SCRIPT,
-        1,
-        AI_TASK_STREAM,
-        String(MAX_QUEUED_TASKS),
-        JSON.stringify({ taskId: task.id }),
-      );
-      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
-    } catch {
-      await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", phase: "队列失败", error: "任务队列暂不可用", completedAt: new Date() } });
-      throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
-    }
     return { ...task, deduplicated: false };
   }
   async getWorkerPayload(id: string) {
@@ -201,20 +233,17 @@ export class AiTasksService implements OnModuleDestroy {
       });
       const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true } });
       if (!task) throw new NotFoundException("AI 任务不存在");
+      if (changed.count === 1) {
+        await tx.aITaskOutbox.upsert({
+          where: { taskId: task.id },
+          create: { taskId: task.id },
+          update: { deliveredAt: null, attempts: 0, nextAttemptAt: new Date(), lastError: null },
+        });
+      }
       return { task, retried: changed.count === 1, retryLimitReached: task.retryCount >= MAX_RETRIES_PER_TASK };
     });
     const { task } = outcome;
     if (!outcome.retried) return { id: task.id, status: task.status, retried: false, retryLimitReached: outcome.retryLimitReached };
-    try {
-      const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: task.id }));
-      if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
-    } catch {
-      await this.prisma.aITask.updateMany({
-        where: { id: task.id, ownerId, status: "QUEUED", retryCount: task.retryCount },
-        data: { status: "FAILED", phase: "重试队列失败", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
-      });
-      throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
-    }
     return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
   async usageSummary(ownerId: string) {

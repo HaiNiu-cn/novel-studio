@@ -9,7 +9,7 @@ AI tasks are owned by the authenticated user. The API permits retries for `FAILE
 - `POST /api/ai-tasks/:id/cancel` — atomically cancel a queued/running task if no result has been persisted.
 - `POST /api/ai-tasks/:id/retry` — atomically transition a failed task, or a cancelled task that has not started, back to `QUEUED` and enqueue its opaque ID.
 
-A retry preserves any already-persisted output. The worker can reuse that output instead of issuing a second provider request. If queue insertion fails, the API returns the task to `FAILED` with a bounded error message. Concurrent retry requests cannot enqueue the same terminal task twice because only one conditional state transition can succeed.
+A retry preserves any already-persisted output. The worker can reuse that output instead of issuing a second provider request. Queue delivery is recorded in a durable database outbox in the same transaction as the task state transition. Redis outages do not turn a successfully created task into a failed task; the outbox dispatcher retries delivery with bounded exponential backoff. Concurrent retry requests cannot create multiple outbox records because only one conditional task-state transition can succeed.
 
 ## Worker behavior
 
@@ -66,3 +66,8 @@ A worker acquires each task lock with a unique token and a bounded Redis TTL. Wh
 The authenticated task creation endpoint accepts an optional `idempotencyKey` (16–128 URL-safe characters). Keys are unique per owner and persist with the task. Repeating a request with the same owner/key returns the original task and does not consume quota, create a second database record, or enqueue a duplicate message. The web writing assistant reuses its key when the same submission is retried after an ambiguous network failure, and creates a new key when the task input changes or a previous submission has been acknowledged.
 
 The key is not a content hash and does not deduplicate intentionally separate submissions. Clients should generate a fresh unpredictable key for each new user intent and retain it only while retrying that same request.
+## Durable queue delivery
+
+Creating a task and recording its queue-delivery intent happen in one PostgreSQL transaction. The API process periodically claims undelivered outbox rows using a conditional update, then publishes the opaque task ID to the Redis stream. Failed deliveries are rescheduled with exponential backoff capped at five minutes. The outbox is durable across API restarts, so a process crash between task creation and Redis publication no longer permanently strands a task.
+
+A crash after Redis accepts a message but before PostgreSQL records delivery can publish the same task ID again after the outbox lease expires. Delivery is therefore at-least-once, not exactly-once. Worker task locks and terminal-state checks prevent concurrent execution and make stale duplicate messages safe to acknowledge. Retrying a failed task resets its existing outbox row in the same transaction as the task's transition back to QUEUED.

@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
 
 function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }], queueResult = "1-0", existingTask = null } = {}) {
-  const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [], updates: [] };
+  const calls = { locks: [], projectChecks: [], counts: [], creates: [], queue: [], updates: [], outboxCreates: [] };
   const tx = {
     $queryRaw: async (strings, ...values) => {
       calls.locks.push({ sql: strings.join("?"), values });
@@ -17,6 +17,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
+    aITaskOutbox: { create: async (args) => { calls.outboxCreates.push(args); return args.data; } },
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
       findFirst: async (args) => { calls.idempotencyLookup = args; return existingTask; },
@@ -57,7 +58,9 @@ test("AI task creation locks owner and project, checks quotas, then enqueues", a
   assert.equal(calls.projectChecks.length, 1);
   assert.equal(calls.creates.length, 1);
   assert.equal(calls.creates[0].data.status, "QUEUED");
-  assert.equal(calls.queue.length, 1);
+  assert.equal(calls.queue.length, 0);
+  assert.equal(calls.outboxCreates.length, 1);
+  assert.equal(calls.outboxCreates[0].data.taskId, "task-1");
   assert.equal(result.id, "task-1");
 });
 
@@ -77,12 +80,15 @@ test("new idempotent submissions persist their key and enqueue once", async () =
   const { service, calls } = makeCreateService();
   const result = await service.create("owner-1", { ...input, idempotencyKey: "fresh-request-key-123456" });
   assert.equal(calls.creates[0].data.idempotencyKey, "fresh-request-key-123456");
-  assert.equal(calls.queue.length, 1);
+  assert.equal(calls.queue.length, 0);
+  assert.equal(calls.outboxCreates.length, 1);
   assert.equal(result.deduplicated, false);
 });
-test("queue failure only marks the still-queued task failed", async () => {
+test("a task remains queued when Redis is unavailable because delivery is durable", async () => {
   const { service, calls } = makeCreateService({ queueResult: null });
-  await assert.rejects(() => service.create("owner-1", input), /AI 任务队列暂不可用/);
-  assert.deepEqual(calls.updates[0].where, { id: "task-1", ownerId: "owner-1", status: "QUEUED" });
-  assert.equal(calls.updates[0].data.status, "FAILED");
+  const result = await service.create("owner-1", input);
+  assert.equal(result.status, "QUEUED");
+  assert.equal(calls.outboxCreates.length, 1);
+  assert.equal(calls.updates.length, 0);
+  assert.equal(calls.queue.length, 0);
 });
