@@ -206,7 +206,7 @@ export class ProjectsService {
   }
 
   private async callDocumentWorker(path: string, init: RequestInit): Promise<Response> {
-    const baseUrl = (process.env.AI_WORKER_URL ?? "http://localhost:8000").replace(/\\/$/, "");
+    const baseUrl = (process.env.AI_WORKER_URL ?? "http://localhost:8000").replace(/\/$/, "");
     const secret = process.env.AI_WORKER_SHARED_SECRET;
     if (!secret) throw new BadRequestException("文档服务尚未配置");
     const headers = new Headers(init.headers);
