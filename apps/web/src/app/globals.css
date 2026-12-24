@@ -220,3 +220,7 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .story-entity-card .story-item-actions { margin-top: 12px; }
 @media (max-width: 850px) { .story-create-form, .entity-create-form { grid-template-columns: 1fr 1fr; } .entity-create-form .story-summary-field { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .story-panel-head { align-items: flex-start; flex-direction: column; } .story-create-form, .entity-create-form, .story-entity-grid { grid-template-columns: 1fr; } .entity-create-form .story-summary-field { grid-column: auto; } .story-outline-item { align-items: flex-start; flex-direction: column; } }
+
+
+/* AI task lifecycle status */
+.task-status { margin: 10px 0 0; color: var(--muted); font-size: 11px; }
