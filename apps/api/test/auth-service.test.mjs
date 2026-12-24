@@ -48,3 +48,17 @@ test("registration maps a concurrent unique-email violation to conflict", async 
     ConflictException,
   );
 });
+
+test("login performs password verification and returns the generic error for unknown accounts", async () => {
+  let lookups = 0;
+  const service = new AuthService(
+    { user: { findUnique: async () => { lookups += 1; return null; } } },
+    { signAsync: async () => "token" },
+  );
+
+  await assert.rejects(
+    service.login({ email: "unknown@example.com", password: "valid-length-password" }),
+    (error) => error instanceof UnauthorizedException && error.message === "邮箱或密码错误",
+  );
+  assert.equal(lookups, 1);
+});
