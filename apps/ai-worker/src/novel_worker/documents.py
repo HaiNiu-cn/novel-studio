@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import io
 import os
+from html.parser import HTMLParser
 from typing import Any
 
 from docx import Document
@@ -35,6 +36,35 @@ class ExportRequest(BaseModel):
 
 def _paragraph_text(paragraph) -> str:
     return paragraph.text.strip()
+
+
+class _EditorHtmlText(HTMLParser):
+    BLOCK_TAGS = {"p", "div", "h1", "h2", "h3", "h4", "li", "blockquote"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs):
+        if tag in self.BLOCK_TAGS and self.parts and not self.parts[-1].endswith("\\n"):
+            self.parts.append("\\n")
+
+    def handle_endtag(self, tag: str):
+        if tag in self.BLOCK_TAGS:
+            self.parts.append("\\n")
+
+    def handle_data(self, data: str):
+        self.parts.append(data)
+
+    def text(self) -> str:
+        return "".join(self.parts).replace("\\xa0", " ").strip()
+
+
+def editor_content_to_text(value: str) -> str:
+    parser = _EditorHtmlText()
+    parser.feed(value)
+    parser.close()
+    return parser.text()
 
 
 @router.post("/docx/import")
