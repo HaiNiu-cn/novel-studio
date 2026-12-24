@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { renderProjectMarkdown } from "./markdown-export";
 import { CreateProjectDto } from "./dto/create-project.dto";
@@ -62,6 +62,147 @@ export class ProjectsService {
     });
     if (!project) throw new NotFoundException("作品不存在");
     return { format: "novel-studio-project-archive", schemaVersion: 1, exportedAt: new Date().toISOString(), project };
+  }
+
+  async restoreArchive(ownerId: string, archive: unknown) {
+    const isRecord = (value: unknown): value is Record<string, any> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+    if (!isRecord(archive) || archive.format !== "novel-studio-project-archive" || archive.schemaVersion !== 1 ||
+        !isRecord(archive.project)) {
+      throw new BadRequestException("备份格式不受支持");
+    }
+    const source = archive.project;
+    const arrays = ["chapters", "outlineNodes", "storyEntities", "timelineEvents", "storyMemories"];
+    if (typeof source.title !== "string" || !source.title.trim() || source.title.length > 120 ||
+        arrays.some((key) => source[key] !== undefined && !Array.isArray(source[key])) ||
+        (source.chapters?.length ?? 0) > 2000 || (source.outlineNodes?.length ?? 0) > 10000 ||
+        (source.storyEntities?.length ?? 0) > 5000 || (source.timelineEvents?.length ?? 0) > 10000 ||
+        (source.storyMemories?.length ?? 0) > 20000) {
+      throw new BadRequestException("备份数据无效或超出导入限制");
+    }
+    const chapters = source.chapters ?? [];
+    const outlineNodes = source.outlineNodes ?? [];
+    const entities = source.storyEntities ?? [];
+    const timelineEvents = source.timelineEvents ?? [];
+    const memories = source.storyMemories ?? [];
+    const title = source.title.trim();
+    return this.prisma.$transaction(async (tx) => {
+      const project = await tx.project.create({
+        data: {
+          ownerId,
+          title: title.length > 110 ? title.slice(0, 110) + "（导入）" : title + "（导入）",
+          description: typeof source.description === "string" ? source.description : null,
+          genre: typeof source.genre === "string" ? source.genre : null,
+          status: "ACTIVE",
+        },
+        select: { id: true },
+      });
+      const chapterIds = new Map<string, string>();
+      for (const chapter of chapters) {
+        if (!isRecord(chapter) || typeof chapter.title !== "string" || typeof chapter.id !== "string") {
+          throw new BadRequestException("章节备份数据无效");
+        }
+        const created = await tx.chapter.create({
+          data: {
+            projectId: project.id,
+            title: chapter.title,
+            content: typeof chapter.content === "string" ? chapter.content : "",
+            sortOrder: Number.isInteger(chapter.sortOrder) ? chapter.sortOrder : 0,
+            status: chapter.status ?? "DRAFT",
+            version: Number.isInteger(chapter.version) && chapter.version > 0 ? chapter.version : 1,
+            wordCount: Number.isInteger(chapter.wordCount) && chapter.wordCount >= 0 ? chapter.wordCount : 0,
+            versions: {
+              create: (Array.isArray(chapter.versions) ? chapter.versions : []).map((version: any) => ({
+                version: version.version,
+                title: version.title,
+                content: version.content,
+                wordCount: version.wordCount ?? 0,
+              })),
+            },
+          },
+          select: { id: true },
+        });
+        chapterIds.set(chapter.id, created.id);
+      }
+      const entityIds = new Map<string, string>();
+      for (const entity of entities) {
+        if (!isRecord(entity) || typeof entity.name !== "string") {
+          throw new BadRequestException("故事实体备份数据无效");
+        }
+        const created = await tx.storyEntity.create({
+          data: {
+            projectId: project.id,
+            type: entity.type,
+            name: entity.name,
+            description: entity.description ?? "",
+            details: entity.details ?? "",
+            sortOrder: entity.sortOrder ?? 0,
+            states: { create: (Array.isArray(entity.states) ? entity.states : []).map((state: any) => ({
+              label: state.label,
+              description: state.description ?? "",
+              sortOrder: state.sortOrder ?? 0,
+              chapterId: typeof state.chapterId === "string" ? chapterIds.get(state.chapterId) ?? null : null,
+            })) },
+          },
+          select: { id: true },
+        });
+        if (typeof entity.id === "string") entityIds.set(entity.id, created.id);
+      }
+      if (timelineEvents.length) {
+        await tx.timelineEvent.createMany({ data: timelineEvents.map((event: any) => ({
+          projectId: project.id,
+          storyDate: event.storyDate ?? "",
+          title: event.title,
+          summary: event.summary ?? "",
+          sortOrder: event.sortOrder ?? 0,
+        })) });
+      }
+      if (memories.length) {
+        await tx.storyMemory.createMany({ data: memories.map((memory: any) => ({
+          projectId: project.id,
+          chapterId: typeof memory.chapterId === "string" ? chapterIds.get(memory.chapterId) ?? null : null,
+          type: memory.type,
+          status: memory.status ?? "ACTIVE",
+          title: memory.title,
+          content: memory.content ?? "",
+          sortOrder: memory.sortOrder ?? 0,
+        })) });
+      }
+      const nodeIds = new Map<string, string>();
+      const pending = [...outlineNodes].filter((node: any) => isRecord(node) && typeof node.id === "string");
+      while (pending.length) {
+        let progressed = false;
+        for (let index = pending.length - 1; index >= 0; index--) {
+          const node = pending[index];
+          const parentExists = typeof node.parentId !== "string" || node.parentId === node.id ||
+            !pending.some((candidate: any) => candidate.id === node.parentId) || nodeIds.has(node.parentId);
+          if (!parentExists) continue;
+          const created = await tx.outlineNode.create({
+            data: {
+              projectId: project.id,
+              parentId: typeof node.parentId === "string" && node.parentId !== node.id ? nodeIds.get(node.parentId) ?? null : null,
+              title: typeof node.title === "string" ? node.title : "未命名大纲节点",
+              summary: typeof node.summary === "string" ? node.summary : "",
+              sortOrder: Number.isInteger(node.sortOrder) ? node.sortOrder : 0,
+            },
+            select: { id: true },
+          });
+          nodeIds.set(node.id, created.id);
+          pending.splice(index, 1);
+          progressed = true;
+        }
+        if (!progressed) {
+          const node = pending.pop();
+          const created = await tx.outlineNode.create({
+            data: { projectId: project.id, parentId: null, title: typeof node.title === "string" ? node.title : "未命名大纲节点",
+              summary: typeof node.summary === "string" ? node.summary : "", sortOrder: Number.isInteger(node.sortOrder) ? node.sortOrder : 0 },
+            select: { id: true },
+          });
+          nodeIds.set(node.id, created.id);
+        }
+      }
+      return this.get(ownerId, project.id);
+    });
   }
 
   async exportMarkdown(ownerId: string, projectId: string) {
