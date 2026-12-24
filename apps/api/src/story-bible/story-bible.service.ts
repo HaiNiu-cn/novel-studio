@@ -9,7 +9,7 @@ export class StoryBibleService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async lockProject(tx: Prisma.TransactionClient, ownerId: string, projectId: string) {
-    const rows = await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${projectId} AND "ownerId" = ${ownerId} AND "status" <> 'DELETED' FOR UPDATE`;
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Project" WHERE "id" = ${projectId} AND "ownerId" = ${ownerId} AND "status" <> 'DELETED' FOR UPDATE`;
     if (!rows.length) throw new NotFoundException("作品不存在");
   }
 
