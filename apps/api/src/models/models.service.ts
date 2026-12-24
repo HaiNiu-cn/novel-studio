@@ -1,11 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
+import * as http from "node:http";
+import * as https from "node:https";
 import { PrismaService } from "../prisma/prisma.service";
 import { SecretService } from "../security/secret.service";
 import { CreateModelConfigDto } from "./dto/create-model-config.dto";
 import { UpdateModelConfigDto } from "./dto/update-model-config.dto";
+import { TestModelConnectionDto } from "./dto/test-model-connection.dto";
 
 function isPublicAddress(address: string): boolean {
   const version = isIP(address);
@@ -67,6 +70,52 @@ export class ModelsService {
     return url.toString().replace(/\/$/, "");
   }
 
+  async testConnection(input: TestModelConnectionDto) {
+    const baseUrl = await this.validateBaseUrl(input.baseUrl);
+    const url = new URL(baseUrl);
+    const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
+    const addresses = isIP(hostname) ? [{ address: hostname }] : await lookup(hostname, { all: true, verbatim: true });
+    if (!addresses.length || (process.env.NODE_ENV === "production" && addresses.some(({ address }) => !isPublicAddress(address)))) {
+      throw new BadRequestException("模型服务地址无法解析为安全的公网 IP");
+    }
+    const selectedAddress = addresses[0].address;
+    const pinnedLookup = ((_host: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
+      callback(null, selectedAddress, isIP(selectedAddress));
+    }) as unknown as LookupFunction;
+    const basePath = url.pathname.replace(/\\/$/, "");
+    const requestPath = basePath.endsWith("/models") ? basePath : `${basePath}/models`;
+    const requestOptions = {
+      hostname,
+      port: url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80,
+      path: requestPath,
+      method: "GET",
+      headers: { Authorization: `Bearer ${input.apiKey}`, Accept: "application/json" },
+      lookup: pinnedLookup,
+    };
+    const result = await new Promise<{ statusCode: number; modelCount?: number }>((resolve) => {
+      const handleResponse = (response: http.IncomingMessage) => {
+        let body = "";
+        response.on("data", (chunk: Buffer | string) => {
+          if (body.length < 16_384) body += chunk.toString().slice(0, 16_384 - body.length);
+        });
+        response.on("end", () => {
+          const statusCode = response.statusCode ?? 0;
+          try {
+            const data = JSON.parse(body) as { data?: unknown[] };
+            resolve({ statusCode, ...(Array.isArray(data.data) ? { modelCount: data.data.length } : {}) });
+          } catch { resolve({ statusCode }); }
+        });
+      };
+      const request = url.protocol === "https:"
+        ? https.request({ ...requestOptions, servername: isIP(hostname) ? undefined : hostname }, handleResponse)
+        : http.request(requestOptions, handleResponse);
+      request.setTimeout(8_000, () => request.destroy(new Error("timeout")));
+      request.on("error", () => resolve({ statusCode: 0 }));
+      request.end();
+    });
+    if (result.statusCode >= 200 && result.statusCode < 300) return { success: true, message: "模型服务连接成功", ...result };
+    return { success: false, message: result.statusCode ? `模型服务返回 HTTP ${result.statusCode}` : "模型服务连接超时或网络不可达", ...result };
+  }
   private async lockOwnerForDefaultChange(tx: Prisma.TransactionClient, ownerId: string) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE
