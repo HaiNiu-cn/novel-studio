@@ -126,7 +126,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
             where: { projectId: input.projectId },
             orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
             take: 60,
-            select: { type: true, name: true, description: true, details: true, sortOrder: true, states: { orderBy: { sortOrder: "asc" }, take: 12, select: { label: true, description: true, sortOrder: true, chapter: { select: { title: true } } } } },
+            select: { type: true, name: true, description: true, details: true, sortOrder: true, states: { orderBy: { sortOrder: "asc" }, take: 12, select: { label: true, description: true, sortOrder: true, chapter: { select: { title: true, sortOrder: true } } } } },
           }),
           tx.timelineEvent.findMany({
             where: { projectId: input.projectId },
