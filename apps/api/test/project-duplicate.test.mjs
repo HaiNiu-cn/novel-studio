@@ -14,7 +14,7 @@ function makeService({ rows = [{ id: "source-1" }], source } = {}) {
       create: async (args) => { calls.create = args; return { id: "copy-1", ...args.data, _count: { chapters: args.data.chapters.create.length } }; },
     },
     storyEntity: {
-      createMany: async ({ data }) => { calls.storyEntities.push(...data); return { count: data.length }; },
+      create: async ({ data }) => { calls.storyEntities.push(data); return { id: "copy-entity-" + calls.storyEntities.length, ...data }; },
     },
     timelineEvent: {
       createMany: async ({ data }) => { calls.timelineEvents.push(...data); return { count: data.length }; },
@@ -45,7 +45,7 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
       { id: "outline-2", parentId: "outline-1", title: "相遇", summary: "主角登场", sortOrder: 0 },
     ],
     storyEntities: [
-      { type: "CHARACTER", name: "林澈", description: "主角", details: "北境来客", sortOrder: 0 },
+      { type: "CHARACTER", name: "林澈", description: "主角", details: "北境来客", sortOrder: 0, states: [{ label: "受伤", description: "左臂骨折", sortOrder: 0 }] },
     ],
     timelineEvents: [{ storyDate: "帝国历 302 年", title: "雾港失踪案", summary: "主线开启", sortOrder: 0 }],
   };
@@ -57,7 +57,7 @@ test("duplicates only an owned non-deleted source, preserving chapter content an
   assert.equal(calls.create.data.title, "星海（副本）");
   assert.equal(calls.create.data.status, "ACTIVE");
   assert.deepEqual(calls.create.data.chapters.create, source.chapters);
-  assert.deepEqual(calls.storyEntities, [{ projectId: "copy-1", ...source.storyEntities[0] }]);
+  assert.deepEqual(calls.storyEntities, [{ projectId: "copy-1", type: "CHARACTER", name: "林澈", description: "主角", details: "北境来客", sortOrder: 0, states: { create: [{ label: "受伤", description: "左臂骨折", sortOrder: 0 }] } }]);
   assert.deepEqual(calls.timelineEvents, [{ projectId: "copy-1", ...source.timelineEvents[0] }]);
   assert.deepEqual(calls.outlineNodes.map(({ id, ...node }) => node), [
     { projectId: "copy-1", parentId: null, title: "第一幕", summary: "开端", sortOrder: 0 },
