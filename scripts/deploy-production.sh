@@ -49,6 +49,9 @@ echo "Starting database, cache, and object storage..."
 wait_for_healthy postgres
 wait_for_healthy redis
 
+echo "Waiting for MinIO and ensuring the bucket exists..."
+"${compose[@]}" run --rm minio-init
+
 echo "Creating a pre-deployment backup..."
 COMPOSE_FILE="$COMPOSE_FILE" BACKUP_DIR="$BACKUP_DIR" bash scripts/backup-production.sh
 
