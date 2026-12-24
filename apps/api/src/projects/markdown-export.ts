@@ -47,6 +47,8 @@ export function htmlToMarkdown(input: string): string {
     .replace(/<\/pre\s*>/gi, "\n```\n\n")
     .replace(/<[^>]*>/g, "");
   value = decodeEntities(value)
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
