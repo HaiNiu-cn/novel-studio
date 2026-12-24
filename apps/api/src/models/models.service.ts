@@ -81,6 +81,7 @@ export class ModelsService {
       await this.validateBaseUrl(input.baseUrl, input.provider);
       return { success: false, message: "本地模型连接由 Local Bridge 客户端检测，云端 API 不会访问你的本机地址" };
     }
+    if (!input.apiKey || input.apiKey.length < 8) throw new BadRequestException("请填写模型服务 API Key");
     const baseUrl = await this.validateBaseUrl(input.baseUrl, input.provider);
     const url = new URL(baseUrl);
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -143,6 +144,7 @@ export class ModelsService {
 
   async create(ownerId: string, input: CreateModelConfigDto) {
     const provider = input.provider ?? "openai-compatible";
+    if (provider === "openai-compatible" && !input.apiKey) throw new BadRequestException("云端模型必须配置 API Key");
     const baseUrl = await this.validateBaseUrl(input.baseUrl, provider);
     return this.prisma.$transaction(async (tx) => {
       if (input.isDefault) {
@@ -161,6 +163,9 @@ export class ModelsService {
     const owned = await this.prisma.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true, provider: true, baseUrl: true } });
     if (!owned) throw new NotFoundException("模型配置不存在");
     const provider = input.provider ?? owned.provider;
+    if (provider === "openai-compatible" && owned.provider !== "openai-compatible" && !input.apiKey) {
+      throw new BadRequestException("切换到云端模型时必须重新填写 API Key");
+    }
     const baseUrl = input.baseUrl !== undefined || input.provider !== undefined
       ? await this.validateBaseUrl(input.baseUrl ?? owned.baseUrl, provider)
       : undefined;
