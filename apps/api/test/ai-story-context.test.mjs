@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const require = createRequire(import.meta.url);
 const { AiTasksService } = require("../dist/ai-tasks/ai-tasks.service.js");
-const { buildProjectStoryContext } = require("../dist/ai-tasks/story-context.js");
+const { buildProjectStoryContext, buildConsistencyReviewContext } = require("../dist/ai-tasks/story-context.js");
 
 test("story context preserves outline hierarchy, entity types, and timeline order", () => {
   const context = buildProjectStoryContext({
