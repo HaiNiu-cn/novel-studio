@@ -318,3 +318,39 @@ def test_generation_continues_when_status_api_has_temporary_error(monkeypatch):
 
     assert result == {"text": "generated"}
     assert calls == 0
+
+def test_report_progress_uses_authenticated_internal_progress_endpoint(monkeypatch):
+    captured = {}
+    monkeypatch.setenv("AI_WORKER_SHARED_SECRET", "test-secret")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"status": "RUNNING", "progress": 25, "phase": "正在请求模型服务"}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured["timeout"] = kwargs["timeout"]
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, **kwargs):
+            captured["url"] = url
+            captured["headers"] = kwargs["headers"]
+            captured["json"] = kwargs["json"]
+            return FakeResponse()
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    result = asyncio.run(main.report_progress("task-1", 25, "正在请求模型服务"))
+
+    assert result["progress"] == 25
+    assert captured["url"].endswith("/api/internal/ai-tasks/task-1/progress")
+    assert captured["headers"] == {"x-worker-secret": "test-secret"}
+    assert captured["json"] == {"progress": 25, "phase": "正在请求模型服务"}
+
