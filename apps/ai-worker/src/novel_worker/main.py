@@ -68,6 +68,8 @@ async def report(task_id: str, status: str, output=None, error=None) -> dict:
 
 
 async def report_progress(task_id: str, progress: int, phase: str) -> dict:
+    if not os.getenv("AI_WORKER_SHARED_SECRET"):
+        return {}
     try:
         async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
             response = await client.post(
