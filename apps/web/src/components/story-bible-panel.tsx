@@ -218,7 +218,7 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         </article>; })}
         {!orderedOutline.length && <p className="quiet story-empty">还没有大纲节点。先创建一个故事阶段或章节概要。</p>}
       </div>
-    </> : <>
+    </> : tab === "bible" ? <>
       <form className="story-create-form entity-create-form" onSubmit={createEntity}>
         <label>类别<select value={entityType} onChange={(event) => setEntityType(event.target.value as EntityType)}>{Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>名称<input value={entityName} onChange={(event) => setEntityName(event.target.value)} maxLength={180} required placeholder="例如：林澈" /></label>
