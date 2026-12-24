@@ -58,7 +58,8 @@ export class ModelsService {
         throw new BadRequestException("本地模型地址只能使用本机回环地址 HTTP；请勿填写公网或局域网地址");
       }
       return url.toString().replace(/\/$/, "");
-    }\n    if (process.env.NODE_ENV === "production") {
+    }
+    if (process.env.NODE_ENV === "production") {
       const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
       if (url.protocol !== "https:" || host === "localhost" || host.endsWith(".localhost") ||
           host.endsWith(".local") || host.endsWith(".internal")) {
