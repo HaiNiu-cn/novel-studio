@@ -59,7 +59,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         try {
           const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: entry.taskId }));
           if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
-          await this.prisma.aITaskOutbox.updateMany({ where: { id: entry.id, deliveredAt: null }, data: { deliveredAt: new Date(), lastError: null } });
+          await this.prisma.aITaskOutbox.updateMany({ where: { id: entry.id, deliveredAt: null, nextAttemptAt: leaseUntil }, data: { deliveredAt: new Date(), lastError: null } });
         } catch (error) {
           const delaySeconds = Math.min(300, 2 ** Math.min(entry.attempts, 8));
           await this.prisma.aITaskOutbox.updateMany({
