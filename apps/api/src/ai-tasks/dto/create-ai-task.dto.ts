@@ -1,8 +1,8 @@
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 export class CreateAiTaskDto {
-  @IsIn(["CONTINUE", "EXPAND", "REWRITE", "POLISH", "OUTLINE", "CHARACTER", "WORLD_BUILD"])
-  type!: "CONTINUE" | "EXPAND" | "REWRITE" | "POLISH" | "OUTLINE" | "CHARACTER" | "WORLD_BUILD";
+  @IsIn(["CONTINUE", "EXPAND", "REWRITE", "POLISH", "OUTLINE", "CHARACTER", "WORLD_BUILD", "CONSISTENCY_CHECK"])
+  type!: "CONTINUE" | "EXPAND" | "REWRITE" | "POLISH" | "OUTLINE" | "CHARACTER" | "WORLD_BUILD" | "CONSISTENCY_CHECK";
 
   @IsString() @MinLength(1) @MaxLength(30000)
   prompt!: string;
