@@ -91,6 +91,9 @@ export function validateProductionEnvironment(): void {
     }
   }
 
+  const securityAlertWebhook = process.env.SECURITY_ALERT_WEBHOOK_URL?.trim();
+  if (securityAlertWebhook) validateUrl("SECURITY_ALERT_WEBHOOK_URL", securityAlertWebhook, ["https:"]);
+
   const rawPort = process.env.API_PORT?.trim() || "4000";
   const port = Number(rawPort);
   if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
