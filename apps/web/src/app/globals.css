@@ -301,3 +301,9 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .story-memory-meta { display: flex; gap: 8px; color: var(--muted); font-size: 10px; }
 .story-memory-meta span { padding: 3px 7px; border-radius: 5px; background: #f1eee8; }
 .story-memory-card .story-item-actions { margin-top: 8px; }
+
+/* AI task progress */
+.task-progress { display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+.task-progress-track { flex: 1; height: 5px; overflow: hidden; border-radius: 5px; background: #ece8e1; }
+.task-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s ease; }
+.task-progress small { min-width: 115px; color: var(--muted); font-size: 10px; }
