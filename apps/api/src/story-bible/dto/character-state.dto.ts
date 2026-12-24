@@ -3,7 +3,7 @@ import { IsOptional, IsString, MaxLength, MinLength, Matches } from "class-valid
 export class CreateCharacterStateDto {
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(120)
   label!: string;
 
@@ -22,7 +22,7 @@ export class UpdateCharacterStateDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(120)
   label?: string;
 
