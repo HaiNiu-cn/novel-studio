@@ -7,7 +7,7 @@ export class CreateStoryEntityDto {
 
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(180)
   name!: string;
 
@@ -28,7 +28,7 @@ export class UpdateStoryEntityDto {
   type?: StoryEntityType;
 
   @IsOptional()
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @IsString()
   @MinLength(1)
   @MaxLength(180)
