@@ -43,6 +43,7 @@ export function buildProjectStoryContext(input: {
   storyEntities: StoryContextEntity[];
   timelineEvents: StoryContextTimelineEvent[];
   storyMemories?: StoryContextMemory[];
+  relevanceQuery?: string;
 }): string {
   const lines: string[] = [];
   let totalChars = 0;
@@ -171,18 +172,18 @@ export function buildRelevantConsistencyContext(chapters: StoryContextChapter[],
   const ranked = chapters.map((chapter, index) => {
     const plain = chapter.content
       .slice(0, 12_000)
-      .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
-      .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
-      .replace(/<br\\s*\\/?>/gi, "\\n")
-      .replace(/<\\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\\n")
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\n")
       .replace(/<[^>]*>/g, " ")
       .replace(/&nbsp;|&#160;/gi, " ")
       .replace(/&amp;/gi, "&")
       .replace(/&lt;/gi, "<")
       .replace(/&gt;/gi, ">")
-      .replace(/&quot;/gi, "\\\"")
+      .replace(/&quot;/gi, "\"")
       .replace(/&#39;|&apos;/gi, "'")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
     return { chapter, index, plain, score: relevanceScore(chapter.title + " " + plain, terms) };
   }).filter((item) => item.plain);
@@ -199,7 +200,7 @@ export function buildRelevantConsistencyContext(chapters: StoryContextChapter[],
     lines.push(line);
     remaining -= line.length + 1;
   }
-  return lines.join("\\n").slice(0, 14_000);
+  return lines.join("\n").slice(0, 14_000);
 }
 
 export function buildConsistencyReviewContext(chapters: StoryContextChapter[]): string {
