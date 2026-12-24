@@ -344,12 +344,12 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       const input = task.input as { prompt?: unknown; context?: unknown };
       const estimatedReservedTokens = Math.ceil(
         ((typeof input.prompt === "string" ? input.prompt.length : 0) +
-          (typeof input.context === "string" ? input.context.length : 0)) / 3,
+          (typeof input.context === "string" ? input.context.length : 0)) / 2,
       ) + 4_096;
       if (plan.monthlyTokenLimit > 0) {
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
         const [usage, reservations] = await Promise.all([
-          tx.aITask.aggregate({ where: { ownerId, createdAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, status: "COMPLETED", completedAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
           tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
         ]);
         const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
