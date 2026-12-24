@@ -15,6 +15,10 @@ export function ModelSettings() {
   const [apiKey, setApiKey] = useState("");
   const [inputPricePerMillion, setInputPricePerMillion] = useState("");
   const [outputPricePerMillion, setOutputPricePerMillion] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editInputPrice, setEditInputPrice] = useState("");
+  const [editOutputPrice, setEditOutputPrice] = useState("");
+  const [priceSaving, setPriceSaving] = useState(false);
   const [isDefault, setIsDefault] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +35,25 @@ export function ModelSettings() {
     setModels(data);
   }
   useEffect(() => { load().catch((e) => setError(e instanceof Error ? e.message : "加载失败")); }, []);
+
+  async function savePrices(id: string) {
+    setPriceSaving(true); setError(""); setSuccess("");
+    try {
+      const response = await fetch(`/api/models/${encodeURIComponent(id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inputPricePerMillion: editInputPrice.trim() ? Number(editInputPrice) : null,
+          outputPricePerMillion: editOutputPrice.trim() ? Number(editOutputPrice) : null,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "价格更新失败");
+      setSuccess("模型价格已更新；此前任务仍使用创建时保存的价格快照。");
+      setEditingId(null);
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "价格更新失败"); }
+    finally { setPriceSaving(false); }
+  }
 
   async function testConnection() {
     setTesting(true); setConnectionMessage(""); setConnectionOk(null); setError("");
@@ -67,7 +90,7 @@ export function ModelSettings() {
       <div className="eyebrow">Model connections</div><h1>连接你的 AI 模型。</h1>
       <p className="subtitle">支持 OpenAI 兼容接口。密钥会在服务端加密保存，不会发送给浏览器以外的第三方。</p>
       <div className="settings-card"><h2>已配置模型</h2>
-        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入：{item.inputPricePerMillion ?? "未设置"} USD / 百万 tokens · 输出：{item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small></div>{item.isDefault && <span className="model-default">默认模型</span>}</div>) : <p className="quiet">暂未配置模型。</p>}
+        {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入：{item.inputPricePerMillion ?? "未设置"} USD / 百万 tokens · 输出：{item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small>{editingId === item.id && <div className="model-price-editor"><label>输入价格（USD / 百万 tokens）<input type="number" min="0" max="999999.999999" step="0.000001" value={editInputPrice} onChange={(e) => setEditInputPrice(e.target.value)} /></label><label>输出价格（USD / 百万 tokens）<input type="number" min="0" max="999999.999999" step="0.000001" value={editOutputPrice} onChange={(e) => setEditOutputPrice(e.target.value)} /></label><p className="quiet">留空将清除该项价格，并停止计算相应任务的费用估算。</p><button type="button" className="secondary-button" disabled={priceSaving} onClick={() => void savePrices(item.id)}>{priceSaving ? "保存中…" : "保存价格"}</button><button type="button" className="text-button" disabled={priceSaving} onClick={() => setEditingId(null)}>取消</button></div>}</div><div>{item.isDefault && <span className="model-default">默认模型</span>}<button type="button" className="text-button" disabled={priceSaving} onClick={() => { setEditingId(editingId === item.id ? null : item.id); setEditInputPrice(item.inputPricePerMillion == null ? "" : String(item.inputPricePerMillion)); setEditOutputPrice(item.outputPricePerMillion == null ? "" : String(item.outputPricePerMillion)); }}>调整价格</button></div></div>) : <p className="quiet">暂未配置模型。</p>}
       </div>
       <form className="settings-card settings-form" onSubmit={submit}>
         <h2>添加模型服务</h2>
