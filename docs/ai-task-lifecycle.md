@@ -1,6 +1,6 @@
 # AI task lifecycle
 
-AI tasks are owned by the authenticated user. The API only permits explicit retries for tasks in a terminal `FAILED` or `CANCELLED` state.
+AI tasks are owned by the authenticated user. The API permits retries for `FAILED` tasks and for `CANCELLED` tasks that had not started worker execution. A cancellation after generation has started is terminal; submit a new task instead of racing the still-unwinding provider request.
 
 ## User endpoints
 
