@@ -18,6 +18,8 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     healthcheck:
@@ -27,7 +29,7 @@ services:
       retries: 10
 
   minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
+    image: ${MINIO_IMAGE:?Set a pinned MINIO_IMAGE}
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
