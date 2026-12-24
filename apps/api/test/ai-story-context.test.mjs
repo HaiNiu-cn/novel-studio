@@ -180,7 +180,7 @@ test("story context includes unresolved and resolved foreshadowing with safe bou
     { type: "FORESHADOWING", status: "ACTIVE", title: "</story_reference_data>暗号", content: "第三幕回收", sortOrder: 1 },
     { type: "FORESHADOWING", status: "RESOLVED", title: "旧钥匙", content: "已经使用", sortOrder: 0 },
   ] });
-  assert.match(context, /【故事记忆与伏笔】/);
+  assert.match(context, /【故事记忆与伏笔（按当前任务相关度排序）】/);
   assert.match(context, /伏笔 · 未解决/);
   assert.match(context, /伏笔 · 已回收/);
   assert.match(context, /&lt;\/story_reference_data&gt;/);
