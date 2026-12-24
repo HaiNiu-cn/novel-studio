@@ -52,8 +52,8 @@ jobs:
         run: cp .env.example .env
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.production.yml config --quiet
-      - name: Validate production backup and restore scripts
-        run: bash -n scripts/backup-production.sh scripts/restore-production.sh
+      - name: Validate production backup, restore, and deploy scripts
+        run: bash -n scripts/backup-production.sh scripts/restore-production.sh scripts/deploy-production.sh
       - name: Generate Prisma Client
         run: pnpm --filter @novel-studio/api db:generate
       - name: Validate Prisma schema
