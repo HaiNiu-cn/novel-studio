@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   node:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
@@ -53,7 +53,10 @@ jobs:
       - name: Validate production Docker Compose configuration
         run: docker compose --env-file .env.example -f docker-compose.production.yml config --quiet
       - name: Validate production backup, restore, and deploy scripts
-        run: bash -n scripts/backup-production.sh scripts/restore-production.sh scripts/deploy-production.sh
+        run: bash -n scripts/backup-production.sh scripts/restore-production.sh scripts/deploy-production.sh scripts/monitor-production.sh tests/backup-restore-smoke.sh
+      - name: Exercise PostgreSQL and object-store backup/restore
+        timeout-minutes: 5
+        run: bash tests/backup-restore-smoke.sh
       - name: Generate Prisma Client
         run: pnpm --filter @novel-studio/api db:generate
       - name: Validate Prisma schema
@@ -119,8 +122,31 @@ jobs:
           done
           echo "Production web container failed its HTTP startup check." >&2
           exit 1
-      - name: Run API unit tests
+      - name: Install browser E2E runner
+        run: npm install --prefix tests/e2e --no-package-lock --ignore-scripts
+      - name: Install Chromium
+        run: tests/e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Start web application
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pnpm --filter @novel-studio/web start > /tmp/novel-studio-web.log 2>&1 &
+          echo $! > /tmp/novel-studio-web.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/novel-studio-web.log
+          exit 1
+      - name: Run browser E2E tests
+        run: npm --prefix tests/e2e test
+      - name: Run API unit and HTTP integration tests
+        timeout-minutes: 3
         run: pnpm --filter @novel-studio/api test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/novel_studio
 
   python-worker:
     runs-on: ubuntu-latest

@@ -73,3 +73,16 @@ Before the first run, provision Docker Engine and the Docker Compose plugin on t
 The remote deployment script validates Compose configuration, starts PostgreSQL/Redis/MinIO, creates a pre-deployment backup, builds production images, applies migrations, starts the application services, and waits for API, worker, web, and HTTP health checks. A failed deployment returns a non-zero workflow result and prints service logs. It does not automatically roll back database migrations; retain backups and use the documented restore procedure if recovery is required.
 
 The workflow has not been run against a production host until the above environment secrets and server are configured.
+
+
+## Scheduled production monitoring
+
+Run `scripts/monitor-production.sh` from the application directory using the same production `.env`. It checks Compose configuration, PostgreSQL and Redis health, MinIO availability, API/worker/web health, browser-facing HTTP, API readiness, backup freshness, and backup-volume disk pressure. Failures return a non-zero exit code and are sent to `SECURITY_ALERT_WEBHOOK_URL` when configured.
+
+Example cron entry (run every five minutes):
+
+```cron
+*/5 * * * * cd /srv/novel-studio && BACKUP_MAX_AGE_HOURS=26 bash scripts/monitor-production.sh >> /var/log/novel-studio-monitor.log 2>&1
+```
+
+Schedule `scripts/backup-production.sh` separately at least daily; monitoring only verifies that recent database and MinIO archives exist and does not create backups. Configure log rotation for the monitor log and use an alert receiver with deduplication/rate limiting to avoid repeated notifications during a prolonged outage. The monitor checks local container health and loopback HTTP only; use an external uptime probe to verify public DNS, TLS, reverse proxy, and internet reachability.
