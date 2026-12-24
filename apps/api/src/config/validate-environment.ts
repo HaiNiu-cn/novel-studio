@@ -55,6 +55,7 @@ export function validateProductionEnvironment(): void {
 
   validateUrl("DATABASE_URL", requireValue("DATABASE_URL"), ["postgres:", "postgresql:"]);
   validateUrl("REDIS_URL", requireValue("REDIS_URL"), ["redis:", "rediss:"]);
+  validateUrl("AI_WORKER_URL", requireValue("AI_WORKER_URL"), ["http:", "https:"]);
 
   const rawPort = process.env.API_PORT?.trim() || "4000";
   const port = Number(rawPort);
