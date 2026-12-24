@@ -142,7 +142,8 @@ export class ModelsService {
   }
 
   async create(ownerId: string, input: CreateModelConfigDto) {
-    const baseUrl = await this.validateBaseUrl(input.baseUrl);
+    const provider = input.provider ?? "openai-compatible";
+    const baseUrl = await this.validateBaseUrl(input.baseUrl, provider);
     return this.prisma.$transaction(async (tx) => {
       if (input.isDefault) {
         await this.lockOwnerForDefaultChange(tx, ownerId);
@@ -159,7 +160,8 @@ export class ModelsService {
     // Check ownership before resolving any caller-supplied hostname.
     const owned = await this.prisma.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true, provider: true, baseUrl: true } });
     if (!owned) throw new NotFoundException("模型配置不存在");
-    const provider = input.provider ?? owned.provider;\n    const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl, provider) : undefined;
+    const provider = input.provider ?? owned.provider;
+    const baseUrl = input.baseUrl !== undefined ? await this.validateBaseUrl(input.baseUrl, provider) : undefined;
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.modelConfig.findFirst({ where: { id, ownerId }, select: { id: true } });
       if (!existing) throw new NotFoundException("模型配置不存在");
