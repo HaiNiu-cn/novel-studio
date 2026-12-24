@@ -3,13 +3,12 @@ import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ModelsService } from "../models/models.service";
+import { PlanEntitlementsService } from "../billing/plan-entitlements.service";
 import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 import { buildChapterContinuityContext, buildRelevantConsistencyContext, buildProjectStoryContext } from "./story-context";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
-const MAX_ACTIVE_TASKS_PER_USER = 3;
-const MAX_TASKS_PER_HOUR_PER_USER = 30;
 const MAX_RETRIES_PER_TASK = 3;
 const ENQUEUE_TASK_SCRIPT = `
 local currentLength = redis.call("XLEN", KEYS[1])
@@ -26,7 +25,11 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   private dispatchTimer?: NodeJS.Timeout;
   private dispatching = false;
 
-  constructor(private readonly prisma: PrismaService, private readonly models: ModelsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly models: ModelsService,
+    private readonly plans: PlanEntitlementsService = new PlanEntitlementsService(),
+  ) {}
 
   onModuleInit() {
     void this.dispatchOutbox();
@@ -76,14 +79,16 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async lockOwner(tx: Prisma.TransactionClient, ownerId: string) {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE`;
+    const rows = await tx.$queryRaw<Array<{ id: string; planKey?: string }>>`SELECT "id", "planKey" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE`;
     if (!rows.length) throw new NotFoundException("用户不存在");
+    return rows[0].planKey ?? "free";
   }
 
   async create(ownerId: string, input: CreateAiTaskDto) {
     const outcome = await this.prisma.$transaction(async (tx) => {
       // Serialize idempotency checks, quota checks, and task creation for this owner.
-      await this.lockOwner(tx, ownerId);
+      const planKey = await this.lockOwner(tx, ownerId);
+      const plan = this.plans.getLimits(planKey);
       if (input.idempotencyKey) {
         const existingTask = await tx.aITask.findFirst({
           where: { ownerId, idempotencyKey: input.idempotencyKey },
@@ -97,14 +102,14 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         if (!project) throw new NotFoundException("作品不存在");
       }
       const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
-      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
-        throw new HttpException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`, HttpStatus.TOO_MANY_REQUESTS);
+      if (activeCount >= plan.maxActiveTasks) {
+        throw new HttpException(`当前套餐同时执行的 AI 任务不能超过 ${plan.maxActiveTasks} 个`, HttpStatus.TOO_MANY_REQUESTS);
       }
       const recentCount = await tx.aITask.count({
         where: { ownerId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
       });
-      if (recentCount >= MAX_TASKS_PER_HOUR_PER_USER) {
-        throw new HttpException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
+      if (recentCount >= plan.maxTasksPerHour) {
+        throw new HttpException(`当前套餐每小时最多提交 ${plan.maxTasksPerHour} 个 AI 任务，请稍后再试`, HttpStatus.TOO_MANY_REQUESTS);
       }
       let storyContext = "";
       let projectChapterContext = "";
@@ -176,13 +181,25 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         storyContext.slice(0, 12_000),
         (chapterContext || projectChapterContext).slice(0, 10_000),
       ].filter(Boolean).join("\n\n").slice(0, 46_500);
+      const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 3) + 4_096;
+      if (plan.monthlyTokenLimit > 0) {
+        const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+        const usage = await tx.aITask.aggregate({
+          where: { ownerId, createdAt: { gte: monthStart } },
+          _sum: { totalTokens: true, reservedTokens: true },
+        });
+        const consumed = (usage._sum.totalTokens ?? 0) + (usage._sum.reservedTokens ?? 0);
+        if (consumed + estimatedReservedTokens > plan.monthlyTokenLimit) {
+          throw new HttpException("已达到当前套餐的月度 Token 用量上限", HttpStatus.TOO_MANY_REQUESTS);
+        }
+      }
       const localExecution = model.provider === "ollama" || model.provider === "vllm";
       if (localExecution) {
         const activeBridges = await tx.bridge.count({ where: { ownerId, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 120_000) } } });
         if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再提交本地模型任务");
       }
       const task = await tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", input: { prompt: input.prompt, context: combinedContext } },
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", reservedTokens: estimatedReservedTokens, input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
       if (!localExecution) await tx.aITaskOutbox.create({ data: { taskId: task.id } });
@@ -399,6 +416,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       data: {
         status,
         ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
+        ...(status !== "RUNNING" ? { reservedTokens: 0 } : {}),
         ...(output !== undefined ? {
           output: output as object,
           ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),
