@@ -5,6 +5,8 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
 DB_BACKUP="${1:-}"
 MINIO_BACKUP="${2:-}"
 ASSUME_YES="${ASSUME_YES:-0}"
+RESTORE_APP_SERVICES="${RESTORE_APP_SERVICES:-1}"
+[[ "$RESTORE_APP_SERVICES" == "0" || "$RESTORE_APP_SERVICES" == "1" ]] || { echo "RESTORE_APP_SERVICES must be 0 or 1" >&2; exit 1; }
 
 [[ -f .env ]] || { echo "Missing .env; copy and configure .env.example first." >&2; exit 1; }
 [[ -f "$COMPOSE_FILE" ]] || { echo "Compose file not found: $COMPOSE_FILE" >&2; exit 1; }
@@ -29,7 +31,11 @@ fi
 
 compose=(docker compose --env-file .env -f "$COMPOSE_FILE")
 minio_container="$("${compose[@]}" ps -aq minio)"
-"${compose[@]}" stop web ai-worker api minio
+if [[ "$RESTORE_APP_SERVICES" == "1" ]]; then
+  "${compose[@]}" stop web ai-worker api minio
+else
+  "${compose[@]}" stop minio
+fi
 
 if [[ -n "$MINIO_BACKUP" ]]; then
   [[ -n "$minio_container" ]] || { echo "MinIO container not found; cannot restore object storage." >&2; exit 1; }
@@ -39,10 +45,14 @@ fi
 "${compose[@]}" exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION \"$POSTGRES_USER\";"'
 gunzip -c "$DB_BACKUP" | "${compose[@]}" exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
-"${compose[@]}" up -d minio
-"${compose[@]}" run --rm minio-init
-"${compose[@]}" run --rm migrate
-"${compose[@]}" up -d api ai-worker web
-"${compose[@]}" ps
+if [[ "$RESTORE_APP_SERVICES" == "1" ]]; then
+  "${compose[@]}" up -d minio
+  "${compose[@]}" run --rm minio-init
+  "${compose[@]}" run --rm migrate
+  "${compose[@]}" up -d api ai-worker web
+  "${compose[@]}" ps
+else
+  "${compose[@]}" start minio
+fi
 
 echo "Restore completed. Verify /api/health and test representative projects before reopening traffic."
