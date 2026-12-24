@@ -7,8 +7,8 @@ The production Compose stack runs PostgreSQL, Redis, MinIO, the API, the AI work
 1. Copy `.env.example` to `.env`.
 2. Set `NODE_ENV=production`.
 3. Replace every development credential with a unique random secret. In particular set `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MODEL_SECRET_ENCRYPTION_KEY`, and `AI_WORKER_SHARED_SECRET`.
-4. Pin `MINIO_IMAGE` to a tested release tag or immutable digest. Do not use `latest` in production.
-5. Set `WEB_ORIGIN` and `APP_PUBLIC_URL` to the public HTTPS origin. Keep the S3 access key and secret aligned with the MinIO credentials and set the bucket name.
+4. Pin both `MINIO_IMAGE` and `MINIO_MC_IMAGE` to tested compatible release tags or immutable digests. Do not use `latest` in production.
+5. Set `WEB_ORIGIN` and `APP_PUBLIC_URL` to the public HTTPS origin. Keep the S3 access key and secret aligned with the MinIO credentials and set the bucket name. The one-shot `minio-init` service waits for MinIO and creates the bucket if it does not already exist.
 6. Set `TRUSTED_PROXY_CIDRS` to the exact reverse-proxy source IP/CIDR. Do not trust arbitrary forwarded headers.
 7. Configure email and Stripe variables only when those features are enabled. Follow [Billing setup](BILLING.md) for Stripe.
 
