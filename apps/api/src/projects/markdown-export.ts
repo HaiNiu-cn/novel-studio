@@ -6,6 +6,7 @@ export type ExportableProject = {
   chapters: Array<{ title: string; content: string; wordCount: number; sortOrder: number }>;
   outlineNodes?: ExportableOutlineNode[];
   storyEntities?: ExportableStoryEntity[];
+  timelineEvents?: ExportableTimelineEvent[];
 };
 
 function decodeEntities(value: string): string {
@@ -58,6 +59,7 @@ export function htmlToMarkdown(input: string): string {
 
 export type ExportableOutlineNode = { id: string; parentId: string | null; title: string; summary: string; sortOrder: number };
 export type ExportableStoryEntity = { type: string; name: string; description: string; details: string; sortOrder: number };
+export type ExportableTimelineEvent = { storyDate: string; title: string; summary: string; sortOrder: number };
 
 function escapeMarkdownText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -98,6 +100,7 @@ function renderOutline(nodes: ExportableOutlineNode[]): string[] {
 export function renderProjectMarkdown(project: ExportableProject): string {
   const outlineNodes = project.outlineNodes ?? [];
   const storyEntities = project.storyEntities ?? [];
+  const timelineEvents = project.timelineEvents ?? [];
   const lines = [
     "# " + escapeMarkdownText(project.title.trim() || "未命名作品"),
     "",
@@ -123,6 +126,15 @@ export function renderProjectMarkdown(project: ExportableProject): string {
       }
       lines.push("");
     }
+  }
+  if (timelineEvents.length) {
+    lines.push("---", "", "## 故事时间线", "");
+    for (const event of [...timelineEvents].sort((a, b) => a.sortOrder - b.sortOrder)) {
+      const date = event.storyDate.trim() ? escapeMarkdownText(event.storyDate) + " · " : "";
+      lines.push("- **" + date + escapeMarkdownText(event.title) + "**");
+      if (event.summary.trim()) lines.push("  - " + escapeMarkdownText(event.summary));
+    }
+    lines.push("");
   }
   lines.push("---", "", "## 章节目录", "",
     ...project.chapters.map((chapter, index) => (index + 1) + ". [" + escapeMarkdownText(chapter.title) + "](#chapter-" + (index + 1) + ")"),
