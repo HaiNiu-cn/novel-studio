@@ -33,7 +33,7 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const request = (path, init = {}) => fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { ...(init.headers ?? {}) },
+    headers: { connection: "close", ...(init.headers ?? {}) },
     signal: AbortSignal.timeout(8_000),
   });
   try {
@@ -87,6 +87,7 @@ test("real HTTP auth flow persists accounts and rotates/revokes database session
   } finally {
     await prisma.user.deleteMany({ where: { email } });
     app.getHttpServer().closeAllConnections?.();
+    app.getHttpServer().closeIdleConnections?.();
     await app.close();
   }
 });
