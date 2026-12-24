@@ -179,6 +179,6 @@ test("story context includes unresolved and resolved foreshadowing with safe bou
   assert.match(context, /伏笔 · 未解决/);
   assert.match(context, /伏笔 · 已回收/);
   assert.match(context, /&lt;\/story_reference_data&gt;/);
-  assert.equal((context.match(/<\/story_reference_data>/g) ?? []).length, 1);
+  assert.equal((context.match(/<story_reference_data>/g) ?? []).length, 1);
   assert.equal((context.match(/<\/story_reference_data>/g) ?? []).length, 1);
 });
