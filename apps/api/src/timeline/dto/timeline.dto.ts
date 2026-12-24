@@ -2,7 +2,7 @@ import { IsInt, IsOptional, IsString, Matches, MaxLength, Min } from "class-vali
 
 export class CreateTimelineEventDto {
   @IsString()
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(180)
   title!: string;
 
@@ -20,7 +20,7 @@ export class CreateTimelineEventDto {
 export class UpdateTimelineEventDto {
   @IsOptional()
   @IsString()
-  @Matches(/\\S/)
+  @Matches(/\S/)
   @MaxLength(180)
   title?: string;
 
