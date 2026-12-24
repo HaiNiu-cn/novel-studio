@@ -18,6 +18,7 @@ function makeCreateService({ counts = [0, 0], projectRows = [{ id: "project-1" }
     timelineEvent: { findMany: async () => [] },
     storyMemory: { findMany: async () => [] },
     chapter: { findMany: async () => [] },
+    bridge: { count: async () => 1 },
     aITaskOutbox: { create: async (args) => { calls.outboxCreates.push(args); return args.data; } },
     aITask: {
       count: async (args) => { calls.counts.push(args); return counts.shift() ?? 0; },
