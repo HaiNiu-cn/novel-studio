@@ -91,10 +91,10 @@ export function ModelSettings() {
   }
 
   return <main className="settings-shell">
-    <header className="editor-topbar"><Link href="/" className="brand"><span className="brand-mark">N</span> Novel Studio</Link><span className="breadcrumb">设置 / 模型连接</span><Link href="/" className="quiet">返回工作台</Link></header>
+    <header className="editor-topbar"><Link href="/" className="brand"><span className="brand-mark">N</span> Novel Studio</Link><span className="breadcrumb">设置 / 模型连接</span><Link href="/settings/bridge" className="quiet">管理 Local Bridge</Link><Link href="/" className="quiet">返回工作台</Link></header>
     <section className="settings-content">
       <div className="eyebrow">Model connections</div><h1>连接你的 AI 模型。</h1>
-      <p className="subtitle">支持 OpenAI 兼容接口。密钥会在服务端加密保存，不会发送给浏览器以外的第三方。</p>
+      <p className="subtitle">支持云端 OpenAI 兼容接口，以及通过 Local Bridge 接入的 Ollama / vLLM。本地模型任务由你的设备执行。</p>
       <div className="settings-card"><h2>已配置模型</h2>
         {models.length ? models.map((item) => <div className="model-row" key={item.id}><div><strong>{item.name}</strong><p>{item.provider} · {item.model}</p><small>{item.baseUrl}</small><small>输入：{item.inputPricePerMillion ?? "未设置"} USD / 百万 tokens · 输出：{item.outputPricePerMillion ?? "未设置"} USD / 百万 tokens</small>{editingId === item.id && <div className="model-price-editor"><label>输入价格（USD / 百万 tokens）<input type="number" min="0" max="999999.999999" step="0.000001" value={editInputPrice} onChange={(e) => setEditInputPrice(e.target.value)} /></label><label>输出价格（USD / 百万 tokens）<input type="number" min="0" max="999999.999999" step="0.000001" value={editOutputPrice} onChange={(e) => setEditOutputPrice(e.target.value)} /></label><p className="quiet">留空将清除该项价格，并停止计算相应任务的费用估算。</p><button type="button" className="secondary-button" disabled={priceSaving} onClick={() => void savePrices(item.id)}>{priceSaving ? "保存中…" : "保存价格"}</button><button type="button" className="text-button" disabled={priceSaving} onClick={() => setEditingId(null)}>取消</button></div>}</div><div>{item.isDefault && <span className="model-default">默认模型</span>}<button type="button" className="text-button" disabled={priceSaving} onClick={() => { setEditingId(editingId === item.id ? null : item.id); setEditInputPrice(item.inputPricePerMillion == null ? "" : String(item.inputPricePerMillion)); setEditOutputPrice(item.outputPricePerMillion == null ? "" : String(item.outputPricePerMillion)); }}>调整价格</button></div></div>) : <p className="quiet">暂未配置模型。</p>}
       </div>
