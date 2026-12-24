@@ -54,3 +54,22 @@ The restore script requires an explicit `RESTORE` confirmation (or `ASSUME_YES=1
 - Restrict trusted proxy CIDRs to the actual proxy.
 - Rotate secrets through a planned deployment; changing the model encryption key requires re-encrypting stored model credentials first.
 - Test migrations, backups, Stripe webhooks, and account recovery in staging before production rollout.
+
+
+## Automated deployment from GitHub Actions
+
+The repository includes a manual `Deploy Production` workflow. It deploys the tested `main` branch to a Linux host over SSH; it does not run automatically on every push.
+
+Configure a GitHub Environment named `production` and add these environment secrets:
+
+- `PRODUCTION_HOST`: production server DNS name or IPv4 address.
+- `PRODUCTION_USER`: SSH account with permission to run Docker Compose.
+- `PRODUCTION_SSH_PRIVATE_KEY`: private key for that account.
+- `PRODUCTION_SSH_KNOWN_HOSTS`: verified host-key line(s), obtained through a trusted channel.
+- `PRODUCTION_APP_DIR`: absolute application directory, for example `/srv/novel-studio`.
+
+Before the first run, provision Docker Engine and the Docker Compose plugin on the host, create the application directory, and place a fully configured `.env` file there. The workflow deliberately excludes `.env` and `backups/` from release transfer so deployment cannot overwrite production secrets or existing backups. Configure a reverse proxy and HTTPS certificate separately; the application web port is bound to loopback by default.
+
+The remote deployment script validates Compose configuration, starts PostgreSQL/Redis/MinIO, creates a pre-deployment backup, builds production images, applies migrations, starts the application services, and waits for API, worker, web, and HTTP health checks. A failed deployment returns a non-zero workflow result and prints service logs. It does not automatically roll back database migrations; retain backups and use the documented restore procedure if recovery is required.
+
+The workflow has not been run against a production host until the above environment secrets and server are configured.
