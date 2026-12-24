@@ -36,6 +36,34 @@ export class ProjectsService {
     return project;
   }
 
+  async exportArchive(ownerId: string, projectId: string) {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId, status: { not: "DELETED" } },
+      select: {
+        title: true, description: true, genre: true, status: true, createdAt: true, updatedAt: true,
+        chapters: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            title: true, content: true, sortOrder: true, status: true, version: true, wordCount: true, createdAt: true, updatedAt: true,
+            versions: { orderBy: { version: "asc" }, select: { version: true, title: true, content: true, wordCount: true, createdAt: true } },
+          },
+        },
+        outlineNodes: { orderBy: { sortOrder: "asc" }, select: { id: true, parentId: true, title: true, summary: true, sortOrder: true, createdAt: true, updatedAt: true } },
+        storyEntities: {
+          orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+          select: {
+            type: true, name: true, description: true, details: true, sortOrder: true,
+            states: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { chapterId: true, label: true, description: true, sortOrder: true, createdAt: true } },
+          },
+        },
+        timelineEvents: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { storyDate: true, title: true, summary: true, sortOrder: true, createdAt: true } },
+        storyMemories: { orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], select: { chapterId: true, type: true, status: true, title: true, content: true, sortOrder: true, createdAt: true } },
+      },
+    });
+    if (!project) throw new NotFoundException("作品不存在");
+    return { format: "novel-studio-project-archive", schemaVersion: 1, exportedAt: new Date().toISOString(), project };
+  }
+
   async exportMarkdown(ownerId: string, projectId: string) {
     const project = await this.prisma.project.findFirst({
       where: { id: projectId, ownerId, status: { not: "DELETED" } },
