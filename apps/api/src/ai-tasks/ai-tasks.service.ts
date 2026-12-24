@@ -231,7 +231,9 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         data: { status: "RUNNING", startedAt: new Date(), phase: "Local Bridge 正在执行", error: null },
       });
       if (claimed.count !== 1) continue;
-      const input = task.input as { prompt?: unknown; context?: unknown };
+      const input = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+        ? task.input as { prompt?: unknown; context?: unknown }
+        : {};
       if (typeof input.prompt !== "string" || !input.prompt.trim()) {
         await this.workerUpdate(task.id, "FAILED", undefined, "AI 任务输入无效");
         return null;
