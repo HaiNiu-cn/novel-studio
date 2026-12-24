@@ -135,6 +135,7 @@ model AITask {
   status      AITaskStatus @default(PENDING)
   input       Json
   output      Json?
+  retryCount  Int          @default(0)
   error       String?      @db.Text
   createdAt   DateTime     @default(now())
   startedAt   DateTime?
