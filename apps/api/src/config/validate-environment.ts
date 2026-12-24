@@ -63,7 +63,11 @@ export function validateProductionEnvironment(): void {
   const studioPrice = process.env.STRIPE_STUDIO_PRICE_ID?.trim();
   if (stripeSecret || stripeWebhook || creatorPrice || studioPrice) {
     if (!stripeSecret || !stripeWebhook) throw new Error("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be configured together");
+    requireValue("STRIPE_SECRET_KEY");
+    requireValue("STRIPE_WEBHOOK_SECRET");
     validateUrl("APP_PUBLIC_URL", requireValue("APP_PUBLIC_URL"), ["https:"]);
+    if (creatorPrice) requireValue("STRIPE_CREATOR_PRICE_ID");
+    if (studioPrice) requireValue("STRIPE_STUDIO_PRICE_ID");
     if (creatorPrice && (!process.env.PLAN_CREATOR_MAX_ACTIVE_TASKS || !process.env.PLAN_CREATOR_MAX_TASKS_PER_HOUR || !process.env.PLAN_CREATOR_MONTHLY_TOKEN_LIMIT)) {
       throw new Error("Creator price requires all PLAN_CREATOR_* quota settings");
     }
