@@ -109,7 +109,7 @@ export function BillingSettings() {
           <h2>可用套餐</h2>
           {plans.map((plan) => <div className="model-row" key={plan.key}>
             <div><strong>{plan.name}{usage?.plan.key === plan.key ? " · 当前套餐" : ""}</strong><p>并发 {plan.maxActiveTasks} 个 · 每小时 {plan.maxTasksPerHour} 个任务</p><small>{plan.monthlyTokenLimit > 0 ? `每月 ${formatTokens(plan.monthlyTokenLimit)} Tokens` : "无月度 Token 上限"}</small></div>
-            {plan.key !== "free" && <button className="small-button" disabled={!plan.availableForPurchase || usage?.plan.key === plan.key || busyPlan !== null} onClick={() => void checkout(plan.key)}>{busyPlan === plan.key ? "正在跳转…" : plan.availableForPurchase ? "订阅此套餐" : "暂未开放"}</button>}
+            {plan.key !== "free" && <button className="small-button" disabled={!plan.availableForPurchase || usage?.plan.key === plan.key || Boolean(usage?.subscription && ["active", "trialing", "past_due", "incomplete"].includes(usage.subscription.status)) || busyPlan !== null} onClick={() => void checkout(plan.key)}>{busyPlan === plan.key ? "正在跳转…" : usage?.subscription && ["active", "trialing", "past_due", "incomplete"].includes(usage.subscription.status) ? "请在订阅管理中调整" : plan.availableForPurchase ? "订阅此套餐" : "暂未开放"}</button>}
           </div>)}
           {!plans.some((plan) => plan.availableForPurchase) && <p className="quiet">付费套餐尚未配置。配置 Stripe Price ID 与对应套餐额度后，将自动显示可订阅套餐。</p>}
         </div>
