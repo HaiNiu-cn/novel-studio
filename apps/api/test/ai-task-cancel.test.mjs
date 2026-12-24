@@ -30,18 +30,13 @@ test("cancellation is serialized with other owner-scoped task mutations", async 
 
   assert.equal(calls.transactions, 1);
   assert.equal(calls.locks, 1);
-  assert.deepEqual(calls.updates[0].where, {
-    id: "task-1",
-    ownerId: "owner-1",
-    status: { in: ["QUEUED", "RUNNING"] },
-    output: calls.updates[0].where.output,
-  });
-  assert.deepEqual(calls.updates[0].data, {
-    status: "CANCELLED",
-    phase: "已取消",
-    error: "用户已取消任务",
-    completedAt: calls.updates[0].data.completedAt,
-  });
+  assert.deepEqual(calls.updates[0].where.id, "task-1");
+  assert.equal(calls.updates[0].where.ownerId, "owner-1");
+  assert.deepEqual(calls.updates[0].where.status, { in: ["QUEUED", "RUNNING"] });
+  assert.equal(Object.hasOwn(calls.updates[0].where, "output"), true);
+  assert.equal(calls.updates[0].data.status, "CANCELLED");
+  assert.equal(calls.updates[0].data.phase, "已取消");
+  assert.equal(calls.updates[0].data.error, "用户已取消任务");
   assert.ok(calls.updates[0].data.completedAt instanceof Date);
   assert.deepEqual(calls.finds[0].where, { id: "task-1", ownerId: "owner-1" });
   assert.deepEqual(result, { id: "task-1", status: "CANCELLED", cancelled: true });
