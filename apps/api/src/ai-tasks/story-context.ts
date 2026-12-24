@@ -17,8 +17,8 @@ const MAX_ITEMS_PER_SECTION = 60;
 function relevanceTerms(query: string): string[] {
   const normalized = query.toLocaleLowerCase();
   const terms = new Set<string>();
-  for (const word of normalized.match(/[\\p{Script=Han}]{2,}|[a-z0-9_]{3,}/gu) ?? []) {
-    if (/[\\p{Script=Han}]/u.test(word)) {
+  for (const word of normalized.match(/[\p{Script=Han}]{2,}|[a-z0-9_]{3,}/gu) ?? []) {
+    if (/[\p{Script=Han}]/u.test(word)) {
       for (let index = 0; index < word.length - 1; index += 1) terms.add(word.slice(index, index + 2));
     } else if (!["the", "and", "for", "with", "that", "this", "from", "have", "will", "chapter", "story"].includes(word)) {
       terms.add(word);
