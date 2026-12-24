@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
+import { Injectable, NotFoundException, OnModuleDestroy, ServiceUnavailableException, TooManyRequestsException } from "@nestjs/common";
 import Redis from "ioredis";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -7,6 +7,9 @@ import { CreateAiTaskDto } from "./dto/create-ai-task.dto";
 
 const AI_TASK_STREAM = "novel-studio:ai-tasks";
 const MAX_QUEUED_TASKS = 10_000;
+const MAX_ACTIVE_TASKS_PER_USER = 3;
+const MAX_TASKS_PER_HOUR_PER_USER = 30;
+const MAX_RETRIES_PER_TASK = 3;
 const ENQUEUE_TASK_SCRIPT = `
 local currentLength = redis.call("XLEN", KEYS[1])
 if currentLength >= tonumber(ARGV[1]) then
@@ -25,15 +28,34 @@ export class AiTasksService implements OnModuleDestroy {
     this.redis.disconnect();
   }
 
+  private async lockOwner(tx: Prisma.TransactionClient, ownerId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE`;
+    if (!rows.length) throw new NotFoundException("用户不存在");
+  }
+
   async create(ownerId: string, input: CreateAiTaskDto) {
-    if (input.projectId) {
-      const project = await this.prisma.project.findFirst({ where: { id: input.projectId, ownerId, status: { not: "DELETED" } }, select: { id: true } });
-      if (!project) throw new NotFoundException("作品不存在");
-    }
     const model = await this.models.getForTask(ownerId, input.modelConfigId);
-    const task = await this.prisma.aITask.create({
-      data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: input.context ?? "" } },
-      select: { id: true, type: true, status: true, createdAt: true },
+    const task = await this.prisma.$transaction(async (tx) => {
+      // Serialize quota checks and task creation for this owner.
+      await this.lockOwner(tx, ownerId);
+      if (input.projectId) {
+        const projects = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Project" WHERE "id" = ${input.projectId} AND "ownerId" = ${ownerId} AND "status" <> 'DELETED' FOR UPDATE`;
+        if (!projects.length) throw new NotFoundException("作品不存在");
+      }
+      const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
+      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
+        throw new TooManyRequestsException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`);
+      }
+      const recentCount = await tx.aITask.count({
+        where: { ownerId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+      });
+      if (recentCount >= MAX_TASKS_PER_HOUR_PER_USER) {
+        throw new TooManyRequestsException(`每小时最多提交 ${MAX_TASKS_PER_HOUR_PER_USER} 个 AI 任务，请稍后再试`);
+      }
+      return tx.aITask.create({
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, status: "QUEUED", input: { prompt: input.prompt, context: input.context ?? "" } },
+        select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
+      });
     });
     try {
       // Queue messages contain only an opaque task ID. Provider credentials and
@@ -52,7 +74,6 @@ export class AiTasksService implements OnModuleDestroy {
     }
     return task;
   }
-
   async getWorkerPayload(id: string) {
     const task = await this.prisma.aITask.findFirst({
       where: { id, status: { in: ["QUEUED", "RUNNING"] } },
@@ -97,42 +118,40 @@ export class AiTasksService implements OnModuleDestroy {
   }
 
   async retry(ownerId: string, id: string) {
-    const changed = await this.prisma.aITask.updateMany({
-      where: { id, ownerId, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
-      data: { status: "QUEUED", error: null, startedAt: null, completedAt: null },
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await this.lockOwner(tx, ownerId);
+      const activeCount = await tx.aITask.count({ where: { ownerId, status: { in: ["QUEUED", "RUNNING"] } } });
+      if (activeCount >= MAX_ACTIVE_TASKS_PER_USER) {
+        throw new TooManyRequestsException(`同时执行的 AI 任务不能超过 ${MAX_ACTIVE_TASKS_PER_USER} 个`);
+      }
+      const changed = await tx.aITask.updateMany({
+        where: { id, ownerId, retryCount: { lt: MAX_RETRIES_PER_TASK }, OR: [{ status: "FAILED" }, { status: "CANCELLED", startedAt: null }] },
+        data: { status: "QUEUED", error: null, startedAt: null, completedAt: null, retryCount: { increment: 1 } },
+      });
+      const task = await tx.aITask.findFirst({ where: { id, ownerId }, select: { id: true, status: true, retryCount: true } });
+      if (!task) throw new NotFoundException("AI 任务不存在");
+      return { task, retried: changed.count === 1, retryLimitReached: task.retryCount >= MAX_RETRIES_PER_TASK };
     });
-    const task = await this.prisma.aITask.findFirst({
-      where: { id, ownerId },
-      select: { id: true, status: true },
-    });
-    if (!task) throw new NotFoundException("AI 任务不存在");
-    if (changed.count !== 1) return { id: task.id, status: task.status, retried: false };
-
+    const { task } = outcome;
+    if (!outcome.retried) return { id: task.id, status: task.status, retried: false, retryLimitReached: outcome.retryLimitReached };
     try {
-      const queuedId = await this.redis.eval(
-        ENQUEUE_TASK_SCRIPT,
-        1,
-        AI_TASK_STREAM,
-        String(MAX_QUEUED_TASKS),
-        JSON.stringify({ taskId: task.id }),
-      );
+      const queuedId = await this.redis.eval(ENQUEUE_TASK_SCRIPT, 1, AI_TASK_STREAM, String(MAX_QUEUED_TASKS), JSON.stringify({ taskId: task.id }));
       if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
     } catch {
       await this.prisma.aITask.updateMany({
         where: { id: task.id, ownerId, status: "QUEUED" },
-        data: { status: "FAILED", error: "重试队列暂不可用", completedAt: new Date() },
+        data: { status: "FAILED", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
       });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
-    return { id: task.id, status: "QUEUED", retried: true };
+    return { id: task.id, status: "QUEUED", retried: true, retryCount: task.retryCount };
   }
-
   list(ownerId: string) {
-    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true } });
+    return this.prisma.aITask.findMany({ where: { ownerId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, status: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
   }
 
   async get(ownerId: string, id: string) {
-    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, input: true, output: true, error: true, createdAt: true, startedAt: true, completedAt: true } });
+    const task = await this.prisma.aITask.findFirst({ where: { id, ownerId }, select: { id: true, type: true, status: true, input: true, output: true, error: true, retryCount: true, createdAt: true, startedAt: true, completedAt: true } });
     if (!task) throw new NotFoundException("AI 任务不存在");
     return task;
   }
