@@ -31,7 +31,16 @@ Configure the host reverse proxy to forward HTTPS traffic to `127.0.0.1:WEB_PORT
 
 ## Backups and recovery
 
-- Back up PostgreSQL regularly with `pg_dump` and test restoring into a separate database.
+Run the bundled scripts from the repository root:
+
+```bash
+bash scripts/backup-production.sh
+bash scripts/restore-production.sh ./backups/novel-studio-db-YYYYMMDDTHHMMSSZ.sql.gz ./backups/novel-studio-minio-YYYYMMDDTHHMMSSZ.tar.gz
+```
+
+The restore script requires an explicit `RESTORE` confirmation (or `ASSUME_YES=1` for controlled automation) and stops application traffic before replacing data. Validate backups in an isolated environment before relying on them.
+
+- The scripts create compressed backups but do not encrypt them. Encrypt backup files with your KMS/age/GPG workflow before off-host storage and restrict filesystem permissions.
 - Back up the MinIO data volume and keep credentials outside the repository.
 - Keep application JSON project archives as a separate user-level recovery mechanism; they do not replace database and object-store backups.
 - Before upgrades, take a database snapshot and retain the previous image tags. Apply migrations before switching application traffic.
