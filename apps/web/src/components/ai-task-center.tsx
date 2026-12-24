@@ -120,7 +120,7 @@ export function AiTaskCenter() {
       if (action === "retry" && !data.retried) {
         throw new Error(data.retryLimitReached ? "该任务已达到最多 3 次重试次数。" : "任务状态已变化，请刷新后再试。");
       }
-      await loadTasks();
+      await Promise.all([loadTasks(), loadUsageSummary()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "任务操作失败");
     } finally {
