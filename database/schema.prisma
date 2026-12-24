@@ -163,6 +163,7 @@ model AITask {
   input       Json
   output      Json?
   retryCount  Int          @default(0)
+  idempotencyKey String?   @db.VarChar(128)
   error       String?      @db.Text
   createdAt   DateTime     @default(now())
   startedAt   DateTime?
@@ -170,6 +171,7 @@ model AITask {
   updatedAt   DateTime     @updatedAt
   @@index([ownerId, createdAt])
   @@index([status, createdAt])
+  @@unique([ownerId, idempotencyKey])
 }
 
 model OutlineNode {
