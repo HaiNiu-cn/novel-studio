@@ -56,7 +56,7 @@
 
 ## MVP acceptance criteria
 
-A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, generate content through the worker, observe task status, inspect chapter versions, and export a project as Markdown. Local Bridge, full task cancellation/progress streaming, and advanced long-form memory are not yet implemented.
+A user can register, create a project, create/edit chapters, save without losing concurrent edits, configure a cloud model, generate content through the worker, observe task status, inspect chapter versions, and export a project as Markdown. Local Bridge and advanced provenance-aware long-form memory retrieval are not yet implemented.
 
 ## Deferred scope
 
