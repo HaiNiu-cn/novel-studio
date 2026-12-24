@@ -16,6 +16,7 @@ type Task = {
   completedAt: string | null;
 };
 type Filter = "ALL" | "ACTIVE" | "COMPLETED" | "FAILED";
+type TaskDetail = { input: { prompt?: string; context?: string } | null; output: { text?: string } | null; error: string | null };
 
 const statusLabels: Record<TaskStatus, string> = {
   QUEUED: "排队中", RUNNING: "生成中", COMPLETED: "已完成", FAILED: "失败", CANCELLED: "已取消",
@@ -29,6 +30,8 @@ export function AiTaskCenter() {
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [taskDetails, setTaskDetails] = useState<Record<string, TaskDetail>>({});
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const loadTasks = useCallback(async (showLoading = false) => {
@@ -70,6 +73,22 @@ export function AiTaskCenter() {
     return true;
   }), [filter, tasks]);
 
+  async function toggleTaskDetails(task: Task) {
+    if (expandedId === task.id) { setExpandedId(null); return; }
+    setExpandedId(task.id);
+    if (taskDetails[task.id]) return;
+    setDetailLoadingId(task.id);
+    try {
+      const response = await fetch(`/api/ai-tasks/${encodeURIComponent(task.id)}`, { cache: "no-store" });
+      if (response.status === 401) { router.replace("/login"); return; }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "任务详情加载失败");
+      setTaskDetails((current) => ({ ...current, [task.id]: data }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "任务详情加载失败");
+      setExpandedId(null);
+    } finally { setDetailLoadingId(null); }
+  }
   async function updateTask(task: Task, action: "cancel" | "retry") {
     setActionId(task.id); setError("");
     try {
@@ -106,11 +125,18 @@ export function AiTaskCenter() {
             {task.error && <p className="task-error">{task.error}</p>}
           </div>
           <div className="task-row-actions">
-            {(task.output?.text || task.error) && <button className="text-button" onClick={() => setExpandedId((current) => current === task.id ? null : task.id)}>{expandedId === task.id ? "收起详情" : "查看详情"}</button>}
+            <button className="text-button" onClick={() => void toggleTaskDetails(task)}>{detailLoadingId === task.id ? "加载中…" : expandedId === task.id ? "收起详情" : "任务详情"}</button>
             {canCancel && <button className="text-button" disabled={actionId !== null} onClick={() => updateTask(task, "cancel")}>{actionId === task.id ? "处理中…" : "取消"}</button>}
             {canRetry && <button className="text-button" disabled={actionId !== null} onClick={() => updateTask(task, "retry")}>{actionId === task.id ? "处理中…" : "重试"}</button>}
           </div>
-          {expandedId === task.id && task.output?.text && <pre className="task-output">{task.output.text}</pre>}
+          {expandedId === task.id && <div className="task-detail">
+            {detailLoadingId === task.id ? <p className="quiet">正在加载任务详情…</p> : taskDetails[task.id] ? <>
+              {taskDetails[task.id].input?.prompt && <div><strong>提交提示词</strong><pre className="task-output">{taskDetails[task.id].input?.prompt}</pre></div>}
+              {taskDetails[task.id].input?.context && <details><summary>创作上下文</summary><pre className="task-output">{taskDetails[task.id].input?.context}</pre></details>}
+              {taskDetails[task.id].output?.text && <div><strong>生成结果</strong><pre className="task-output">{taskDetails[task.id].output?.text}</pre></div>}
+              {!taskDetails[task.id].input?.prompt && !taskDetails[task.id].input?.context && !taskDetails[task.id].output?.text && <p className="quiet">该任务没有可展示的文本内容。</p>}
+            </> : null}
+          </div>}
         </article>;
       })}
     </div>}
