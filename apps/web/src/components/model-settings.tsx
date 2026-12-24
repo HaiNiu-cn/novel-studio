@@ -60,15 +60,8 @@ export function ModelSettings() {
     setTesting(true); setConnectionMessage(""); setConnectionOk(null); setError("");
     try {
       if (provider === "ollama" || provider === "vllm") {
-        const endpoint = baseUrl.replace(/\\/$/, "") + (provider === "ollama" ? "/api/tags" : "/models");
-        const headers: Record<string, string> = {};
-        if (provider === "vllm" && apiKey) headers.Authorization = `Bearer ${apiKey}`;
-        const localResponse = await fetch(endpoint, { headers, cache: "no-store" });
-        if (!localResponse.ok) throw new Error(`本地模型服务返回 HTTP ${localResponse.status}`);
-        const localData = await localResponse.json();
-        const modelCount = provider === "ollama" ? (Array.isArray(localData.models) ? localData.models.length : 0) : (Array.isArray(localData.data) ? localData.data.length : 0);
-        setConnectionOk(true);
-        setConnectionMessage(`本地服务连接成功，发现 ${modelCount} 个模型。请确认模型名称填写正确。`);
+        setConnectionOk(null);
+        setConnectionMessage("本地模型连接由 Local Bridge 在你的电脑上完成。请先启动 Bridge，再提交一次试运行任务验证模型服务。");
         return;
       }
       const response = await fetch("/api/models/test-connection", {
