@@ -307,3 +307,7 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 .task-progress-track { flex: 1; height: 5px; overflow: hidden; border-radius: 5px; background: #ece8e1; }
 .task-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s ease; }
 .task-progress small { min-width: 115px; color: var(--muted); font-size: 10px; }
+
+/* AI provider usage telemetry */
+.task-usage { display: flex; flex-wrap: wrap; gap: 5px 10px; margin-top: 7px; color: var(--muted); font-size: 10px; }
+.task-usage strong { color: var(--text); font-weight: 600; }
