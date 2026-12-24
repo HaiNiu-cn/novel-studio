@@ -114,7 +114,10 @@ export function Dashboard() {
   }
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    const response = await fetch("/api/auth/logout", { method: "POST" });
+    if (!response.ok) {
+      window.alert("本机登录凭据已清除，但服务器暂时无法确认会话撤销。请保持网络连接并重新登录；原访问令牌将在 15 分钟内过期。");
+    }
     router.replace("/login");
     router.refresh();
   }
