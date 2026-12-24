@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 
-type CharacterState = { id: string; label: string; description: string; chapterId: string | null; sortOrder: number };\ntype ChapterOption = { id: string; title: string; sortOrder: number };
+type CharacterState = { id: string; label: string; description: string; chapterId: string | null; sortOrder: number };
+type ChapterOption = { id: string; title: string; sortOrder: number };
 
 export function CharacterStateManager({ projectId, entityId, chapters }: { projectId: string; entityId: string; chapters: ChapterOption[] }) {
   const [states, setStates] = useState<CharacterState[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");\n  const [newChapterId, setNewChapterId] = useState("");
+  const [error, setError] = useState("");
+  const [newChapterId, setNewChapterId] = useState("");
   const endpoint = `/api/projects/${encodeURIComponent(projectId)}/story-bible/${encodeURIComponent(entityId)}/states`;
 
   async function toggle() {
@@ -31,7 +33,8 @@ export function CharacterStateManager({ projectId, entityId, chapters }: { proje
       const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: label.trim(), description, chapterId: newChapterId || null }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "添加人物状态失败");
-      setStates((current) => [...current, data]);\n      setNewChapterId("");
+      setStates((current) => [...current, data]);
+      setNewChapterId("");
     } catch (err) { setError(err instanceof Error ? err.message : "添加人物状态失败"); }
     finally { setBusy(false); }
   }
@@ -71,7 +74,8 @@ export function CharacterStateManager({ projectId, entityId, chapters }: { proje
         </div>
       </div>)}
       {!states.length && <p className="quiet">还没有记录人物状态。</p>}
-      <label className="character-state-chapter">新状态关联章节<select value={newChapterId} disabled={busy} onChange={(event) => setNewChapterId(event.target.value)}><option value="">未关联章节</option>{chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>第 {chapter.sortOrder} 章 · {chapter.title}</option>)}</select></label>\n      <button className="text-button" disabled={busy} onClick={() => void add()}>+ 添加状态</button>
+      <label className="character-state-chapter">新状态关联章节<select value={newChapterId} disabled={busy} onChange={(event) => setNewChapterId(event.target.value)}><option value="">未关联章节</option>{chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>第 {chapter.sortOrder} 章 · {chapter.title}</option>)}</select></label>
+      <button className="text-button" disabled={busy} onClick={() => void add()}>+ 添加状态</button>
     </div>}
   </div>;
 }
