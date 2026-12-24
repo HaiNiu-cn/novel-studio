@@ -26,7 +26,10 @@ export class AuthGuard implements CanActivate {
     }
 
     if (
+      !payload ||
+      typeof payload.sub !== "string" ||
       !payload.sub ||
+      typeof payload.email !== "string" ||
       !payload.email ||
       (payload.ver !== undefined && (!Number.isInteger(payload.ver) || payload.ver < 0))
     ) {
