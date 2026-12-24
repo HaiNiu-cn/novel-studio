@@ -132,6 +132,7 @@ test("AI task creation rejects a chapter that does not belong to the selected pr
     outlineNode: { findMany: async () => [] },
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
+    storyMemory: { findMany: async () => [] },
     chapter: { findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
@@ -161,6 +162,7 @@ test("AI task creation rejects a chapter that is not in the selected project", a
     outlineNode: { findMany: async () => [] },
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
+    storyMemory: { findMany: async () => [] },
     chapter: { findFirst: async () => null },
   };
   const service = Object.create(AiTasksService.prototype);
