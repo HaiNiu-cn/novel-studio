@@ -47,6 +47,7 @@ test("AI task creation injects only the selected owner's project story reference
       count: async () => 0,
       create: async (args) => { created = args.data; return { id: "task-1", type: args.data.type, status: "QUEUED", createdAt: new Date(), retryCount: 0 }; },
     },
+    aITaskOutbox: { create: async () => ({ id: "outbox-1" }) },
     outlineNode: { findMany: async () => [{ id: "root", parentId: null, title: "第一幕", summary: "主角登场", sortOrder: 0 }] },
     storyEntity: { findMany: async () => [{ type: "CHARACTER", name: "林澈", description: "主角", details: "", sortOrder: 0 }] },
     timelineEvent: { findMany: async () => [{ storyDate: "帝国历 302 年", title: "雾港案", summary: "主线开始", sortOrder: 0 }] },
@@ -129,6 +130,7 @@ test("AI task creation rejects a chapter that does not belong to the selected pr
     $queryRaw: async () => [{ id: "owner-1" }],
     project: { findFirst: async () => ({ id: "project-1" }) },
     aITask: { count: async () => 0, create: async () => { created = true; return {}; } },
+    aITaskOutbox: { create: async () => ({ id: "outbox-1" }) },
     outlineNode: { findMany: async () => [] },
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
@@ -198,7 +200,7 @@ test("consistency review context sanitizes markup, orders chapters, and stays bo
 
 test("consistency task creation includes bounded excerpts from other chapters", async () => {
   let created;
-  let queued = false;
+  let outboxRecorded = false;
   const tx = {
     $queryRaw: async () => [{ id: "owner-1" }],
     project: { findFirst: async () => ({ id: "project-1" }) },
@@ -206,6 +208,7 @@ test("consistency task creation includes bounded excerpts from other chapters", 
       count: async () => 0,
       create: async (args) => { created = args.data; return { id: "task-consistency", type: args.data.type, status: "QUEUED", createdAt: new Date(), retryCount: 0 }; },
     },
+    aITaskOutbox: { create: async () => { outboxRecorded = true; return { id: "outbox-1" }; } },
     outlineNode: { findMany: async () => [] },
     storyEntity: { findMany: async () => [] },
     timelineEvent: { findMany: async () => [] },
@@ -224,7 +227,7 @@ test("consistency task creation includes bounded excerpts from other chapters", 
     $transaction: async (callback) => callback(tx),
     aITask: { updateMany: async () => ({ count: 1 }) },
   };
-  service.redis = { eval: async () => { queued = true; return "stream-entry-1"; } };
+
   await service.create("owner-1", {
     type: "CONSISTENCY_CHECK",
     prompt: "Find continuity contradictions.",
@@ -232,7 +235,7 @@ test("consistency task creation includes bounded excerpts from other chapters", 
     projectId: "project-1",
     chapterId: "chapter-current",
   });
-  assert.equal(queued, true);
+  assert.equal(outboxRecorded, true);
   assert.match(created.input.context, /第一章/);
   assert.match(created.input.context, /主角左眼有一道疤/);
   assert.match(created.input.context, /主角右眼有一道疤/);
