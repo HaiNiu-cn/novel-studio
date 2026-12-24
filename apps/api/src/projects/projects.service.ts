@@ -205,6 +205,59 @@ export class ProjectsService {
     });
   }
 
+  private async callDocumentWorker(path: string, init: RequestInit): Promise<Response> {
+    const baseUrl = (process.env.AI_WORKER_URL ?? "http://localhost:8000").replace(/\\/$/, "");
+    const secret = process.env.AI_WORKER_SHARED_SECRET;
+    if (!secret) throw new BadRequestException("文档服务尚未配置");
+    const headers = new Headers(init.headers);
+    headers.set("x-worker-secret", secret);
+    return fetch(`${baseUrl}/documents/${path}`, { ...init, headers, signal: AbortSignal.timeout(60_000) });
+  }
+
+  async importDocx(ownerId: string, file: { buffer: Buffer; originalname: string; mimetype: string }) {
+    if (!file.originalname.toLowerCase().endsWith(".docx") || file.buffer.length > 10 * 1024 * 1024) {
+      throw new BadRequestException("仅支持不超过 10 MB 的 DOCX 文件");
+    }
+    const form = new FormData();
+    form.set("file", new Blob([file.buffer], { type: file.mimetype }), file.originalname);
+    const response = await this.callDocumentWorker("docx/import", { method: "POST", body: form });
+    if (!response.ok) throw new BadRequestException("DOCX 文件解析失败");
+    const parsed = await response.json() as { title?: unknown; chapters?: unknown };
+    if (typeof parsed.title !== "string" || !Array.isArray(parsed.chapters) || parsed.chapters.length > 2000) {
+      throw new BadRequestException("DOCX 解析结果无效");
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const project = await tx.project.create({
+        data: { ownerId, title: parsed.title.slice(0, 120) || "导入的 Word 文档", status: "ACTIVE" },
+        select: { id: true },
+      });
+      for (const [index, raw] of parsed.chapters.entries()) {
+        if (!isRecord(raw) || typeof raw.title !== "string" || typeof raw.content !== "string") {
+          throw new BadRequestException("DOCX 章节数据无效");
+        }
+        await tx.chapter.create({
+          data: { projectId: project.id, title: raw.title.slice(0, 160), content: raw.content,
+            sortOrder: index, wordCount: Array.from(raw.content.replace(/\\s/g, "")).length },
+        });
+      }
+      return tx.project.findUnique({ where: { id: project.id }, select: projectSummary });
+    });
+  }
+
+  async exportDocx(ownerId: string, projectId: string): Promise<Buffer> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId, status: { not: "DELETED" } },
+      select: { title: true, description: true, genre: true,
+        chapters: { orderBy: { sortOrder: "asc" }, select: { title: true, content: true, sortOrder: true } } },
+    });
+    if (!project) throw new NotFoundException("作品不存在");
+    const response = await this.callDocumentWorker("docx/export", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(project),
+    });
+    if (!response.ok) throw new BadRequestException("DOCX 导出失败");
+    return Buffer.from(await response.arrayBuffer());
+  }
+
   async exportMarkdown(ownerId: string, projectId: string) {
     const project = await this.prisma.project.findFirst({
       where: { id: projectId, ownerId, status: { not: "DELETED" } },
