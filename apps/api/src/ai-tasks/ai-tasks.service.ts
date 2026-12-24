@@ -69,7 +69,7 @@ export class AiTasksService implements OnModuleDestroy {
       );
       if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
     } catch {
-      await this.prisma.aITask.update({ where: { id: task.id }, data: { status: "FAILED", error: "任务队列暂不可用", completedAt: new Date() } });
+      await this.prisma.aITask.updateMany({ where: { id: task.id, ownerId, status: "QUEUED" }, data: { status: "FAILED", error: "任务队列暂不可用", completedAt: new Date() } });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
     }
     return task;
@@ -139,7 +139,7 @@ export class AiTasksService implements OnModuleDestroy {
       if (typeof queuedId !== "string") throw new Error("AI task queue is at capacity");
     } catch {
       await this.prisma.aITask.updateMany({
-        where: { id: task.id, ownerId, status: "QUEUED" },
+        where: { id: task.id, ownerId, status: "QUEUED", retryCount: task.retryCount },
         data: { status: "FAILED", error: "重试队列暂不可用", completedAt: new Date(), retryCount: { decrement: 1 } },
       });
       throw new ServiceUnavailableException("AI 任务队列暂不可用，请稍后重试");
