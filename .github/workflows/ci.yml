@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          pnpm --filter @novel-studio/web start -- --hostname 127.0.0.1 > /tmp/novel-studio-web.log 2>&1 &
+          pnpm --filter @novel-studio/web start > /tmp/novel-studio-web.log 2>&1 &
           echo $! > /tmp/novel-studio-web.pid
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
