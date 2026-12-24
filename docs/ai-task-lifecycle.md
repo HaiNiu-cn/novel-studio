@@ -41,3 +41,8 @@ The queue still contains only an opaque task ID. The worker retrieves the persis
 ## Progress reporting
 
 The worker reports bounded progress updates through `POST /api/internal/ai-tasks/:id/progress` using the worker shared secret. Updates include an integer percentage from 0 to 99 and a short phase label. The API accepts updates only while a task is `RUNNING` and uses a conditional update so stale reports cannot move progress backwards. Completion sets progress to 100; retries reset progress to 0; cancellation and failure retain a terminal phase label. The task list/detail APIs expose `progress` and `phase`, and the task center polls active tasks to render progress.
+
+
+## Provider usage telemetry
+
+When a provider returns OpenAI-compatible usage fields, the worker journals the returned model identifier, prompt/completion/total token counts, and measured request latency with the task output. Values are validated as non-negative safe integers and model identifiers are length-limited before persistence. Providers that omit usage data remain supported; the corresponding fields stay null. The task list exposes the telemetry for inspection. Monetary cost is not inferred because provider pricing varies and is not yet configured.
