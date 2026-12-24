@@ -1,0 +1,41 @@
+import { IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from "class-validator";
+
+export class CreateOutlineNodeDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(180)
+  title!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  summary?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  parentId?: string | null;
+}
+
+export class UpdateOutlineNodeDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(180)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  summary?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  parentId?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
