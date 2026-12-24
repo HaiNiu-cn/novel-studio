@@ -5,7 +5,7 @@ import io
 import os
 import zipfile
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, ClassVar
 
 from docx import Document
 from fastapi import APIRouter, File, Header, HTTPException, UploadFile
@@ -40,7 +40,7 @@ def _paragraph_text(paragraph) -> str:
 
 
 class _EditorHtmlText(HTMLParser):
-    BLOCK_TAGS = {"p", "div", "h1", "h2", "h3", "h4", "li", "blockquote"}
+    BLOCK_TAGS: ClassVar[set[str]] = {"p", "div", "h1", "h2", "h3", "h4", "li", "blockquote"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -81,7 +81,7 @@ def editor_content_to_text(value: str) -> str:
 
 
 @router.post("/docx/import")
-async def import_docx(file: UploadFile = File(...), x_worker_secret: str | None = Header(default=None)):
+async def import_docx(file: UploadFile = File(...),  # noqa: B008 x_worker_secret: str | None = Header(default=None)):
     require_worker_secret(x_worker_secret)
     if not file.filename or not file.filename.lower().endswith(".docx"):
         raise HTTPException(status_code=415, detail="仅支持 .docx 文件")
