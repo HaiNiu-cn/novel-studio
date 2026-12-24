@@ -45,12 +45,14 @@ jobs:
         run: docker compose --env-file .env.production.example -f docker-compose.production.yml build api web ai-worker
       - name: Smoke test production stack
         run: |
-          cat > .env.production.ci <<'EOF'
+          JWT_ACCESS_SECRET="$(openssl rand -hex 32)"
+          AI_WORKER_SHARED_SECRET="$(openssl rand -hex 32)"
+          cat > .env.production.ci <<EOF
           WEB_PORT=3000
           POSTGRES_PASSWORD=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           REDIS_PASSWORD=abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
-          JWT_ACCESS_SECRET=1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
-          AI_WORKER_SHARED_SECRET=abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890
+          JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}
+          AI_WORKER_SHARED_SECRET=${AI_WORKER_SHARED_SECRET}
           MODEL_SECRET_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           WEB_ORIGIN=https://novel.example.test
           APP_PUBLIC_URL=https://novel.example.test
