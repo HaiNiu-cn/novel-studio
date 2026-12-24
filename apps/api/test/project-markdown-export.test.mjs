@@ -58,6 +58,8 @@ test("exports nested story outline and typed story bible entries", () => {
   assert.match(markdown, /林澈/);
   assert.match(markdown, /来自北境/);
   assert.match(markdown, /擅长调查/);
+  assert.match(markdown, /状态：受伤/);
+  assert.match(markdown, /左臂骨折/);
   assert.match(markdown, /### 地点/);
   assert.match(markdown, /雾港/);
   assert.ok(markdown.indexOf("## 人物与世界观设定") < markdown.indexOf("## 章节目录"));
