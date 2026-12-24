@@ -151,6 +151,7 @@ model Subscription {
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean  @default(false)
+  providerUpdatedAt    DateTime?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
   @@index([status, currentPeriodEnd])
@@ -350,4 +351,19 @@ model AITaskOutbox {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   @@index([deliveredAt, nextAttemptAt, createdAt])
+}
+
+
+model StripeWebhookEvent {
+  id              String   @id @default(cuid())
+  eventId         String   @unique @db.VarChar(255)
+  eventType       String   @db.VarChar(160)
+  stripeCreatedAt DateTime?
+  processingAt    DateTime?
+  processedAt     DateTime?
+  attempts        Int      @default(0)
+  lastError       String?  @db.VarChar(500)
+  createdAt       DateTime @default(now())
+
+  @@index([processedAt, createdAt])
 }
