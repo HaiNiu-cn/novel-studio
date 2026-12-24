@@ -10,6 +10,8 @@ import { CreateModelConfigDto } from "./dto/create-model-config.dto";
 import { UpdateModelConfigDto } from "./dto/update-model-config.dto";
 import { TestModelConnectionDto } from "./dto/test-model-connection.dto";
 
+const LOCAL_EMPTY_API_KEY = "__NOVEL_STUDIO_LOCAL_NO_API_KEY__";
+
 function isPublicAddress(address: string): boolean {
   const version = isIP(address);
   if (version === 4) {
