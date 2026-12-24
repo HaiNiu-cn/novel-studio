@@ -20,6 +20,7 @@ export class CreateOutlineNodeDto {
 
 export class UpdateOutlineNodeDto {
   @IsOptional()
+  @Matches(/\\S/)
   @IsString()
   @MinLength(1)
   @MaxLength(180)
