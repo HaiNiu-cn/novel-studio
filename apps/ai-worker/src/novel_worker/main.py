@@ -11,6 +11,7 @@ from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
 from .provider import generate
+from .retry import generate_with_retry as retry_provider
 from .schemas import TaskMessage, TaskPayload
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -106,10 +107,10 @@ async def fetch_task_status(task_id: str) -> dict:
         return data if isinstance(data, dict) else {}
 
 
-async def generate_with_cancellation(payload: TaskPayload) -> dict | None:
+async def generate_with_cancellation(payload: TaskPayload, generate_fn=None) -> dict | None:
     await report_progress(payload.taskId, 25, "正在请求模型服务")
     progress = 25
-    generation = asyncio.create_task(generate(payload))
+    generation = asyncio.create_task(generate_fn(payload) if generate_fn else retry_provider(payload, generate_fn=generate))
     try:
         while not generation.done():
             done, _ = await asyncio.wait({generation}, timeout=TASK_STATUS_POLL_SECONDS)

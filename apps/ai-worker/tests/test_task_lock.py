@@ -174,6 +174,12 @@ def test_provider_dns_resolution_failure_marks_task_failed(monkeypatch):
     monkeypatch.setattr(main, "fetch_task_payload", fetch_payload)
     monkeypatch.setattr(main, "generate", provider_dns_failure)
 
+    async def no_retry(_payload, generate_fn):
+        return await generate_fn(_payload)
+
+    # Retry behavior is covered in test_provider_retry.py; keep this test focused
+    # on the worker terminal-failure path without real backoff sleeps.
+    monkeypatch.setattr(main, "retry_provider", no_retry)
     should_ack = asyncio.run(main.process_message("message-1", {"payload": queue_message()}))
 
     assert should_ack is True
