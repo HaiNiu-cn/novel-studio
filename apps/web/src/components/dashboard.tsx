@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AiTaskCenter } from "./ai-task-center";
 
 type Project = {
   id: string;
@@ -127,6 +128,7 @@ export function Dashboard() {
           <a className="nav-item active" href="/">◫ <span>创作总览</span></a>
           <a className="nav-item" href="#projects">▤ <span>我的作品</span></a>
           <a className="nav-item" href="#assistant">✧ <span>AI 创作助手</span></a>
+          <a className="nav-item" href="#tasks">◷ <span>AI 任务记录</span></a>
         </div>
         <div>
           <div className="nav-label">管理</div>
@@ -172,6 +174,7 @@ export function Dashboard() {
             </div>)}
           </div>}
         </section>
+        <AiTaskCenter />
         <section id="assistant">
           <div className="section-head"><h2>创作工具</h2><span className="quiet">从灵感到成稿</span></div>
           <div className="feature-row">

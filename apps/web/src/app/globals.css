@@ -224,3 +224,28 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 4vw,
 
 /* AI task lifecycle status */
 .task-status { margin: 10px 0 0; color: var(--muted); font-size: 11px; }
+
+/* AI task center */
+.task-center { margin-top: 42px; padding-top: 26px; border-top: 1px solid var(--line); }
+.task-center .section-head p { margin: 5px 0 0; font-size: 11px; }
+.task-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 13px; }
+.task-filters button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 18px; padding: 7px 11px; background: #fff; color: #756e63; font-size: 11px; cursor: pointer; }
+.task-filters button.selected { border-color: #292722; background: #292722; color: #fff; }
+.task-filters button span { opacity: .7; font-variant-numeric: tabular-nums; }
+.task-empty { padding: 24px; border: 1px dashed #d8d0c5; border-radius: 10px; color: var(--muted); text-align: center; font-size: 12px; }
+.task-list { display: grid; gap: 8px; }
+.task-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 13px 14px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.task-row-main { min-width: 0; }
+.task-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.task-row-title strong { font-size: 12px; }
+.task-state { border-radius: 5px; padding: 3px 6px; background: #f1eee8; color: #756e63; font-size: 10px; }
+.task-state-running { background: #f8f0df; color: #8a672c; }
+.task-state-completed { background: #eaf3ed; color: #477154; }
+.task-state-failed { background: #f8e9e6; color: #984d42; }
+.task-state-cancelled { background: #efede9; color: #797267; }
+.task-row-meta { margin-top: 5px; color: var(--muted); font-size: 10px; }
+.task-error { margin: 6px 0 0; color: #a34c40; font-size: 11px; }
+.task-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.task-row-actions .text-button { margin: 0; white-space: nowrap; font-size: 11px; }
+.task-output { grid-column: 1 / -1; max-height: 260px; overflow: auto; margin: 0; padding: 12px; border-radius: 7px; background: #f7f5f1; color: #514b43; font: 11px/1.65 ui-monospace, monospace; white-space: pre-wrap; }
+@media (max-width: 650px) { .task-row { grid-template-columns: 1fr; } .task-row-actions { justify-content: flex-start; } }
