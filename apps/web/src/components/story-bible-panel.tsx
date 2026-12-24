@@ -190,14 +190,16 @@ export function StoryBiblePanel({ projectId }: { projectId: string }) {
         <button className="primary-button compact" disabled={busy || !title.trim()}>{busy ? "处理中…" : "添加大纲"}</button>
       </form>
       <div className="story-outline-list">
-        {orderedOutline.map((node) => <article className="story-outline-item" key={node.id} style={{ marginLeft: `${Math.min(node.depth, 5) * 18}px` }}>
+        {orderedOutline.map((node) => { const siblings = orderedOutline.filter((item) => item.parentId === node.parentId); const siblingIndex = siblings.findIndex((item) => item.id === node.id); return <article className="story-outline-item" key={node.id} style={{ marginLeft: `${Math.min(node.depth, 5) * 18}px` }}>
           <div className="story-item-main"><strong>{node.title}</strong>{node.summary && <p>{node.summary}</p>}</div>
           <div className="story-item-actions">
             <button className="text-button" disabled={busy} onClick={() => { setParentId(node.id); setTitle(""); setSummary(""); window.setTimeout(() => document.getElementById("story-outline-title")?.focus(), 0); }}>添加子节点</button>
+            <button className="text-button" disabled={busy || siblingIndex === 0} aria-label={`将${node.title}上移`} onClick={() => void moveNode(node, "UP")}>上移</button>
+            <button className="text-button" disabled={busy || siblingIndex === siblings.length - 1} aria-label={`将${node.title}下移`} onClick={() => void moveNode(node, "DOWN")}>下移</button>
             <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("修改大纲标题", node.title); if (value?.trim()) void updateNode(node, { title: value.trim() }); }}>改名</button>
             <button className="text-button danger-text" disabled={busy} onClick={() => deleteNode(node)}>删除</button>
           </div>
-        </article>)}
+        </article>; })}
         {!orderedOutline.length && <p className="quiet story-empty">还没有大纲节点。先创建一个故事阶段或章节概要。</p>}
       </div>
     </> : <>
