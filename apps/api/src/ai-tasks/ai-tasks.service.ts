@@ -184,11 +184,11 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       const estimatedReservedTokens = Math.ceil((input.prompt.length + combinedContext.length) / 3) + 4_096;
       if (plan.monthlyTokenLimit > 0) {
         const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
-        const usage = await tx.aITask.aggregate({
-          where: { ownerId, createdAt: { gte: monthStart } },
-          _sum: { totalTokens: true, reservedTokens: true },
-        });
-        const consumed = (usage._sum.totalTokens ?? 0) + (usage._sum.reservedTokens ?? 0);
+        const [usage, reservations] = await Promise.all([
+          tx.aITask.aggregate({ where: { ownerId, createdAt: { gte: monthStart } }, _sum: { totalTokens: true } }),
+          tx.aITask.aggregate({ where: { ownerId, reservedAt: { gte: monthStart } }, _sum: { reservedTokens: true } }),
+        ]);
+        const consumed = (usage._sum.totalTokens ?? 0) + (reservations._sum.reservedTokens ?? 0);
         if (consumed + estimatedReservedTokens > plan.monthlyTokenLimit) {
           throw new HttpException("已达到当前套餐的月度 Token 用量上限", HttpStatus.TOO_MANY_REQUESTS);
         }
@@ -199,7 +199,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
         if (!activeBridges) throw new BadRequestException("请先启动已配置的 Local Bridge 客户端，再提交本地模型任务");
       }
       const task = await tx.aITask.create({
-        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", reservedTokens: estimatedReservedTokens, input: { prompt: input.prompt, context: combinedContext } },
+        data: { ownerId, projectId: input.projectId, modelConfigId: model.id, type: input.type, idempotencyKey: input.idempotencyKey, inputPricePerMillion: model.inputPricePerMillion, outputPricePerMillion: model.outputPricePerMillion, status: "QUEUED", reservedTokens: estimatedReservedTokens, reservedAt: new Date(), input: { prompt: input.prompt, context: combinedContext } },
         select: { id: true, type: true, status: true, createdAt: true, retryCount: true },
       });
       if (!localExecution) await tx.aITaskOutbox.create({ data: { taskId: task.id } });
@@ -317,7 +317,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       await this.lockOwner(tx, ownerId);
       const result = await tx.aITask.updateMany({
         where: { id, ownerId, status: { in: ["QUEUED", "RUNNING"] }, output: { equals: Prisma.DbNull } },
-        data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date() },
+        data: { status: "CANCELLED", phase: "已取消", error: "用户已取消任务", completedAt: new Date(), reservedTokens: 0, reservedAt: null },
       });
       const task = await tx.aITask.findFirst({
         where: { id, ownerId },
@@ -416,7 +416,7 @@ export class AiTasksService implements OnModuleInit, OnModuleDestroy {
       data: {
         status,
         ...(status === "RUNNING" ? { startedAt: new Date() } : status === "COMPLETED" ? { completedAt: new Date(), progress: 100, phase: "已完成" } : { completedAt: new Date(), phase: "生成失败" }),
-        ...(status !== "RUNNING" ? { reservedTokens: 0 } : {}),
+        ...(status !== "RUNNING" ? { reservedTokens: 0, reservedAt: null } : {}),
         ...(output !== undefined ? {
           output: output as object,
           ...(typeof outputRecord.model === "string" ? { providerModel: outputRecord.model.slice(0, 120) } : {}),
